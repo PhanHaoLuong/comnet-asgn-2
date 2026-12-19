@@ -29,21 +29,21 @@ Appendix C — Automation Code
 
 # 1. Executive Summary
 
-**Weight 10% · Owner: C · Target: 1 page · No diagrams**
+> **DRAFT v1 (C).** Rewrite in your own words before submission — Criterion 7 penalises unedited AI prose. Fill every `[MEASURED: ...]` after the verification pass.
 
-> **Purpose:** translate three business problems into three technical decisions.
-> Written for a CFO, not an engineer. No protocol names in the first paragraph.
+TechViet Innovations runs three sites whose networks have stopped serving them. HCMC Headquarters (2,000+ users) carries executive, finance and data-centre operations, where confidentiality and uptime matter most. Hanoi (1,500 engineers) generates heavy east–west AI training traffic and consumes data-centre services hosted in HCMC. Da Nang (500+ staff, 10,000 IoT endpoints) depends on consistent, immediate response from warehouse automation and inventory scanners. On top of that, a growing hybrid workforce needs to reach internal applications from anywhere — without first being trusted with the whole network.
 
-Must state, in this order:
+The current flat, hub-and-spoke design fails all four requirements at once. Every site shares one broadcast domain, so a loop or a chatty device degrades an entire building. Branch cloud traffic is backhauled to HCMC, which adds latency to the applications engineers and warehouse systems rely on. A single perimeter means one compromised device has a path to everything, and manual CLI configuration makes every change slow and prone to drift.
 
-- TVI's three commercial pressures: hybrid workforce, AI/IoT data growth, latency-sensitive logistics.
-- What the legacy flat hub-and-spoke costs them in business terms (broadcast storms → warehouse downtime;
-  backhauled cloud traffic → engineer productivity loss; flat perimeter → single breach = full exposure).
-- The four architectural bets and what each buys: spine-leaf EVPN for scale, dual-ISP SD-WAN for
-  uptime and direct cloud egress, micro-segmentation for breach containment, IaC for provisioning speed.
-- The headline numbers: 99.99% target, 4,000 users / 10,000 IoT endpoints today, 10,000+ users by 2030.
+The design addresses each failure at the layer where it originates:
 
-**Do not** include CLI, VLAN IDs, or subnet masks here.
+- **Redundancy at every layer.** Paired core gateways (VRRP), bundled links (LACP), loop-free switching (MSTP) and multi-area OSPF remove single points of failure and keep Da Nang's frequent IoT churn confined to its own routing area, away from the HQ backbone.
+- **Spine-and-leaf data-centre fabric.** An EVPN-VXLAN overlay gives predictable east–west paths and lets capacity be added one switch at a time without redesign.
+- **Dual-ISP SD-WAN edge.** Branches send cloud traffic directly to the internet instead of through HCMC, and health-tracked policy moves traffic to the secondary ISP automatically when the primary path fails.
+- **Layered security.** Zone-based policy separates corporate, IoT, guest, management and data-centre traffic; Layer 2 controls stop spoofing and rogue devices; remote access is proven with an identity-first, per-role design (a ZTNA proof of principle) instead of a "connect and you are inside" VPN.
+- **Automation.** An idempotent Python script provisions VLANs and baseline configuration, captures every device's configuration before and after, and logs every outcome. A second run changes nothing.
+
+The design was implemented in a 19-node EVE-NG lab across the three sites and tested against a full connectivity and failover matrix. The headline targets are 99.99% availability, 4,000 users and 10,000 IoT endpoints today, and 10,000+ users by 2030; the lab proves the mechanisms, while production throughput, wireless (CAPWAP) and a production SASE deployment are documented as design decisions and roadmap rather than lab results.
 
 ---
 
@@ -187,60 +187,144 @@ Must state, in this order:
 
 # 5. Security, QoS & Automation Strategy
 
-**Weight 15% · Owner: C (QoS: B1) · Target: 5 pages**
+> **DRAFT v1 (C; QoS subsection to be confirmed by B1).** Rewrite in your own words. Every control is stated as **intent → mechanism → proof**, and every `[MEASURED: ...]` placeholder is filled from the evidence capture named beside it.
 
-> **Purpose:** show defence is layered and *enforced by config*, and that automation is real
-> code with error handling — not a screenshot of a script that ran once.
+### 5.1 Segmentation and micro-segmentation
 
-### 5.1 Segmentation & Micro-segmentation
+**Intent.** A compromised endpoint must not become a compromised network. TVI separates traffic into five trust zones and enforces one policy between them, regardless of which physical path a packet takes.
 
-- Zone model: corporate / IoT / guest / management / DC. What may talk to what, and why.
-- Guest: internet only, no RFC1918 reachability. IoT: no lateral movement to corporate.
-- ACL logic explained **as intent**, then the config excerpt.
+| Zone | Contains | May initiate to | Must never reach |
+|---|---|---|---|
+| Corporate | VLAN 10/20/30 (Exec, R&D, Logistics) | Internet, DC applications, DNS/NTP | Guest, IoT |
+| Data Centre | VLAN 100, VNI 10100 | Corporate, DNS | Guest, IoT |
+| IoT | VLAN 50 | Logistics application servers, DNS/NTP | Corporate, Management, Internet |
+| Guest | VLAN 40 | Internet only | Any internal RFC 1918 address |
+| Management | VLAN 99 | All devices (only from SRV01 and the ZTNA gateway) | Guest, IoT |
 
-> **[EVIDENCE 5.1]** ACL applied, plus a blocked ping from guest → corporate.
+**Mechanism.** The table is not documentation of a wish — it is implemented twice:
+
+- At the edge, a stateful zone policy (zone-based firewall) returns established sessions and permits only the new flows in the table above; everything else is dropped and logged.
+- Inside each site, ACLs on the core SVIs enforce the same boundaries for traffic that stays local (guest → corporate, IoT → corporate, IoT → management).
+- The data centre is a separate VNI (10100) and a separate subnet boundary, so a campus host reaches DC servers only along the permitted application path.
+- Remote users are held to the same intent per identity rather than per port (§5.3).
+
+Micro-segmentation in a campus/data-centre network therefore starts with VLAN/VNI separation and the zone policy — not with a single perimeter firewall. A guest device that is compromised can reach the internet; it cannot reach a finance server, a warehouse PLC, or the switch management VLAN.
+
+> **[EVIDENCE 5.1]** Zone policy applied, plus a blocked ping from guest → corporate.
 > **[EVIDENCE 5.2]** `show ip access-list` with hit counters incrementing.
 
-### 5.2 Layer 2 Hardening
+### 5.2 Layer 2 hardening
 
-- Port-security violation mode and why; DHCP snooping trust boundaries; DAI.
-- Disabled insecure protocols (Telnet, HTTP, SNMPv1/v2c).
+The zone model assumes a device is on the VLAN it appears to be on. Without Layer 2 protection that assumption fails: a rogue DHCP server, a spoofed ARP reply or a second device on a user port can move a host into the wrong trust position.
+
+| Control | Where applied | What it prevents |
+|---|---|---|
+| Port-security: max 1 MAC, sticky, violation `restrict` | User access ports | MAC flooding, rogue device behind a wall port |
+| DHCP snooping: trust only uplinks, rate-limit user ports | Access switches | Rogue DHCP server, lease exhaustion |
+| Dynamic ARP Inspection: validate source MAC + IP, trust uplinks | Access switches | ARP poisoning / man-in-the-middle |
+| BPDU Guard + PortFast | User access ports | STP topology hijack; fast workstation boot |
+| Blackhole VLAN 999 + `shutdown` | All unused ports | Accidental activation, VLAN hopping |
+| Native VLAN not 1; explicit trunk allow-lists | All trunks | VLAN hopping, VLAN leakage |
+| SSHv2 only; Telnet/HTTP disabled; SNMPv3 only (or disabled) | Management plane | Credential capture, cleartext monitoring |
+
+Two choices are deliberate. `restrict` (not `shutdown`) is used for port-security so a single offending device does not take down a working user port without a clear log entry; the violation count and syslog message identify the port. And DAI is only reliable because DHCP snooping is already building the binding table — the two are deployed together, not independently.
 
 > **[EVIDENCE 5.3]** Port-security violation on a test port, and the recovery.
 
-### 5.3 Remote Access (ZTNA)
+### 5.3 Remote access: ZTNA proof of principle
 
-- Why perimeter VPN fails for a hybrid workforce; identity-first access model.
-- The lab proof: WireGuard gateway + per-role policy. Label it a proof-of-principle,
-  not a production SASE deployment.
-- What production would add: device posture, continuous verification, CASB.
+**Why the perimeter VPN does not fit TVI.** A classic remote-access VPN authenticates the user once and then places their device at the edge of the internal network — from there, the entire corporate address space is reachable. That is exactly the "trusted inside" assumption that breaks down with a hybrid workforce and third-party contractors. ZTNA reverses it: access is granted per identity to specific resources, and nothing else is reachable.
 
-> **[EVIDENCE 5.4]** Authenticated remote client reaching one permitted resource and
-> being refused another.
+**What was built (proof of principle).** HCMC-ZTNA-GW01 (Ubuntu) runs a WireGuard gateway with one key pair per role. Each role is a separate peer, bound to a single tunnel address; the gateway's forwarding rules allow that peer to reach only the destinations its role permits, and drop everything else.
+
+| Role | Tunnel IP | May reach | Blocked |
+|---|---|---|---|
+| `exec` | 10.250.0.2 | `10.10.10.0/23` (EXEC_FINANCE), DNS | Hanoi R&D, other corporate VLANs |
+| `rnd` | 10.250.0.3 | `10.20.20.0/21` (RND_ENGINEERING), DNS | HQ finance, other corporate VLANs |
+| `contractor` | 10.250.0.4 | DNS only | Both corporate subnets |
+
+**How identity becomes policy.**
+
+1. **Identity is the key.** No shared PSK and no "inside/outside" trust; the peer is the user's key pair.
+2. **Address binding.** Each `[Peer]` in the gateway configuration has `AllowedIPs = <tunnel_ip>/32`, so WireGuard's cryptokey routing accepts packets only from that peer's tunnel address.
+3. **Least privilege at the gateway.** Server-side `iptables` FORWARD rules allow each tunnel IP only to its role's destinations, followed by `-i wg0 -j DROP`. This is the enforcement point; editing a client configuration cannot widen access.
+4. **No Layer 2 exposure.** The client is routed through a separate `/24` (10.250.0.0/24) into the network, not bridged into a corporate VLAN, so it never sees corporate ARP or broadcast traffic.
+5. **Inside translation.** Tunnel traffic is masqueraded to the gateway's management address (`10.10.99.11`) on the internal NIC, so no return route for the tunnel subnet has to be added to OSPF or the branch routers.
+
+The test client, REMOTE-WORKER01, sits on the simulated internet segment (public /29) beside the ISP-A router, so the connection traverses a real routed path rather than a loopback. `verify.sh` brings up each role in turn and checks one permitted and one forbidden destination; the result is a single PASS/FAIL table for the report.
+
+> **[EVIDENCE 5.4]** `verify.sh` output: all roles pass, including the two blocked pings; `wg show` handshake on the gateway.
+
+**Limitations and production path.** This is not a SASE deployment and the report does not claim it is. The lab has no identity provider or MFA, no device-posture check, a single gateway, no per-application tunnel and no central access log. Production SASE/ZTNA would add SSO/MFA through an identity provider, device posture and continuous verification, per-application access rather than subnet access, and CASB/DLP at the cloud edge. The value of the lab exercise is that the enforcement model — identity-bound keys, default deny, least privilege — is demonstrated end to end rather than described.
 
 ### 5.4 QoS
 
-- Classification at the trust boundary (access edge), not at the WAN edge.
-- DSCP scheme: EF voice, AF41 video, AF31 signalling, CS1 scavenger. Justify each.
-- Queuing/LLQ and bandwidth allocation per class on the WAN interface.
-- **Proof:** voice survives congestion while a bulk transfer runs.
+The requirement is that voice is prioritised over every other class on the WAN. That only works if marking happens **once, as close to the source as possible** and is trusted from there.
 
-> **[EVIDENCE 5.5]** `show policy-map interface` with class counters, and a before/after
-> comparison of voice latency/jitter under load.
+**Classification at the trust boundary.** Access ports mark or trust DSCP according to the class of the device; uplinks carry the marking unchanged and re-mark any untrusted packet to default. Marking at the WAN edge instead would be too late: by then the voice packet shares a queue with bulk data.
 
-### 5.5 Automation (IaC)
+| Class | DSCP marking | Traffic | Treatment |
+|---|---|---|---|
+| Voice | EF (46) | RTP, voice calls | Priority queue (LLQ) |
+| Video | AF41 (34) | Conferencing | Guaranteed bandwidth |
+| Signalling | CS3 (24) | Call control | Guaranteed bandwidth |
+| Network management | CS2 (16) | SSH, SNMP, NTP | Guaranteed bandwidth |
+| Bulk | AF11 (10) | Backups, update downloads | Remaining bandwidth |
+| Default | 0 | Everything else | Remaining bandwidth |
 
-- Architecture: inventory → connect → capture → configure → verify → log.
-- What was hardened over the spec's starter code: **idempotency**, pre/post
-  `show ip interface brief`, timestamped backups, exception handling for timeout/auth failures,
-  no plaintext credentials (`getpass` / env vars).
-- Error-handling matrix: failure mode → detected → logged → operator sees what.
-- Ansible appendix: what the playbook does differently and why both exist.
+**Queuing on the WAN interface.** Voice is placed in a priority queue (LLQ) capped at 30% of link bandwidth so it can never starve the other classes; the remaining classes share the rest by weight. The trigger is TVI's own traffic: Da Nang's scanners and AGVs tolerate no queueing delay, and WAN saturation is precisely when a plain FIFO queue hurts them most.
 
-> **[EVIDENCE 5.6]** First run (changes applied) vs. second run (no changes) — this pair
-> *is* the idempotency proof.
-> **[EVIDENCE 5.7]** `automation.log` showing a successful run and a deliberate timeout.
-> **[EVIDENCE 5.8]** `/backups/` listing with timestamps.
+**Proof.** CLI evidence: class counters incrementing under load, with the voice class showing no drops. Behavioural proof: a bulk transfer saturates the WAN link while a simulated voice flow is measured before and after; jitter and loss should be effectively unchanged with QoS enabled and visibly worse without it.
+
+> **[EVIDENCE 5.5]** `show policy-map interface` counters under load, plus measured voice jitter/loss before and after QoS is enabled: `[MEASURED: jitter, loss, load rate]`.
+
+**Scope note.** The access switch image has limited QoS support; where classification cannot be done at the access port, marking moves to the edge router and the limitation is stated rather than hidden.
+
+### 5.5 Automation (Infrastructure as Code)
+
+**Why.** Fourteen network devices configured by hand means configuration drift, slow VLAN rollouts, and no proof of what changed. The automation replaces the manual loop with a repeatable, logged workflow and is itself graded on execution (50%), error handling and idempotency (30%) and code quality and security (20%).
+
+**Flow.** The script (`Automation/auto_provision.py`) reads an external inventory and runs one fixed pipeline per device:
+
+```
+inventory.yaml ─► SSH connect ─► capture pre-state ─► compute diff ─► apply only missing
+                                                                    └► save start-up config
+                                        ─► capture post-state ─► log + summary
+```
+
+**What each stage does.**
+
+| Stage | Action | Output |
+|---|---|---|
+| Inventory | Load `inventory.yaml`: hostname, management IP, Netmiko driver (`cisco_ios` / `arista_eos`), port | 14 TVI devices |
+| Connect | SSH with credentials from environment variables or `getpass`; enable mode only on Cisco devices | Session |
+| Capture | `show running-config` and `show ip interface brief` before any change | `backups/<host>_<UTC>_backup.cfg`, `..._ipbrief_before.txt` |
+| Compute diff | Parse `show vlan brief` (IOS) / `show vlan` (EOS); compare the four standard VLANs; test each baseline marker in the running config | Missing VLANs and missing baseline lines only |
+| Apply | `send_config_set` with the diff, then `save_config()`; if the diff is empty, nothing is sent | Config change (or explicit "no changes needed") |
+| Verify | `show ip interface brief` and `show running-config` again | `..._ipbrief_after.txt`, `..._post.cfg` |
+| Log | Rotating UTC log of every action, warning, error and summary | `logs/automation.log` |
+
+**Idempotency is a design property, not a hope.** The script reads the device *before* writing and builds its command list from what is missing. The standard set is VLAN 10 `EXEC_FINANCE`, 20 `RND_ENGINEERING`, 30 `LOGISTICS_OPS`, 99 `MANAGEMENT`; the baseline is NTP (`10.10.99.10`), syslog (`10.10.99.10`) and an MOTD banner, written in the platform's own syntax (the EOS banner is multi-line). On a device that already complies the command list is empty, the script logs `no changes needed`, and the running-config hash is unchanged. The first and second runs side by side are the proof.
+
+**Error handling.** Exceptions are caught per device and never stop the run.
+
+| Failure | Detected by | Behaviour | Operator sees |
+|---|---|---|---|
+| Device unreachable | `NetmikoTimeoutException` | Log `ERROR`, continue to next device | Fail list at end, exit code 1 |
+| Bad credentials | `NetmikoAuthenticationException` | Log `ERROR`, continue | Fail list at end, exit code 1 |
+| Unexpected error | `Exception` | Log traceback, continue | Full traceback in the log |
+| VLAN name differs | Name comparison | Rename to the standard and log `WARNING` | Warning line with old → new name |
+| Device already compliant | Empty diff | No config command sent | `no changes needed` |
+
+**Security.** Credentials are never read from a file in the repository: the username comes from `TVI_USER`, the password from `TVI_PASSWORD` or an interactive `getpass` prompt, and the enable secret from `TVI_ENABLE_SECRET` or the same password. No secret is written to the log or the backups. The inventory is external to the code, so adding a device is a data change, not a code change.
+
+**Testing without a lab.** The parsing and idempotency logic is covered by eight unit tests (`tests/test_auto_provision.py`) run with Python's standard library: Cisco vs. Arista `show vlan` parsing, "only missing VLANs are created", "a second run produces no commands", VLAN rename detection, and the baseline no-op case.
+
+**Ansible appendix.** The same job is expressed declaratively in `deploy_baseline.yml` with `hosts.ini` grouped as `cisco_devices` and `arista_devices`. It uses the vendor modules (`cisco.ios.ios_vlans`, `arista.eos.eos_vlans`, `ios_config` / `eos_config` with `save_when: modified`), which are idempotent by design, and reads credentials at run time (`--ask-pass --ask-become-pass` or an encrypted vault). Python is the primary deliverable because it gives explicit control over diffing, per-device error handling and log output; Ansible is included as the declarative equivalent for teams already running configuration management.
+
+> **[EVIDENCE 5.6]** First run (changes applied) vs. second run (no changes) — this pair *is* the idempotency proof.
+> **[EVIDENCE 5.7]** `automation.log` showing a successful run and a deliberately unreachable device.
+> **[EVIDENCE 5.8]** `backups/` listing with timestamped files, before and after captures.
 
 ---
 

@@ -24,3 +24,5 @@ venv/
 # Secrets: never commit
 .env
 *.secret
+ztna-keys/
+ztna/clients/

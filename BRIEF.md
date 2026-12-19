@@ -6,8 +6,8 @@ from a different assignment. Everything you need is here.
 
 Supporting docs: `PLAN.md` (device list, RAM budget, weekly schedule, definitions of done)
 and `Report/REPORT.md` (report skeleton, chapter by chapter).
-Repo: `Automation/` (script + inventory), `Configurations/` (device configs),
-`Report/evidence/INDEX.md` (the 24 screenshots every chapter needs).
+Repo: `Automation/` (script + inventory), `ztna/` (ZTNA proof-of-principle), `Configurations/`
+(device configs), `Report/evidence/INDEX.md` (the 24 screenshots every chapter needs).
 
 ---
 
@@ -66,7 +66,7 @@ SPF run in the HQ backbone" scores 90%.
 
 ## 4. What we're building (decided — don't relitigate)
 
-**18 nodes on one EVE-NG host.** Architecture, site by site:
+**19 nodes on one EVE-NG host.** Architecture, site by site:
 
 - **HQ campus** — 2 Arista core switches (real SVIs, redundant gateway via VRRP, bundled
   LACP links), 2 access switches, 4 VLANs of users.
@@ -109,7 +109,7 @@ Built vs. written-about:
 | Code | Track | You own | Your first three actions |
 |---|---|---|---|
 | **A1** | Foundation | IP plan (IPv4 + IPv6), both topology diagrams | 1. Build the IPv4 subnet table from the transit `/30` pool outward. 2. Add the IPv6 `/48`-per-site hierarchy. 3. Draw the logical topology from the device list in `PLAN.md`. |
-| **A2** | Foundation + **lab custodian** | The 32 GB host, topology build, VLAN/LACP/STP/VRRP/DHCP relay | 1. Shrink the Windows partition, install the **EVE-NG 6.2 ISO** to the free space. 2. Import vIOS, vIOS-L2, vEOS images. 3. Verify 18 nodes boot, then cable the topology with the team. |
+| **A2** | Foundation + **lab custodian** | The 32 GB host, topology build, VLAN/LACP/STP/VRRP/DHCP relay | 1. Shrink the Windows partition, install the **EVE-NG 6.2 ISO** to the free space. 2. Import vIOS, vIOS-L2, vEOS images. 3. Verify 19 nodes boot, then cable the topology with the team. |
 | **B1** | Transport | EVPN-VXLAN fabric, QoS | 1. Get vEOS 4.29/4.30 qcow2. 2. Build a 4-node fabric **standalone on a 16 GB laptop** — it doesn't need the shared host. 3. Get a VXLAN tunnel up and a MAC learned over the overlay. |
 | **B2** | Transport | OSPFv3, eBGP, IPsec, NAT, ACLs | 1. Configure site routers with addressing from A1's sheet. 2. Get OSPF adjacency between the two HQ core routers. 3. Then branch OSPF, then dual-ISP BGP. |
 | **C** | Assurance | Automation (Python + Ansible), evidence, report assembly, demo script | 1. **Baseline is in `Automation/`** — read its README. 2. Verify SSH to the first node from SRV01. 3. `--dry-run`, then real run, capture E5.6. |

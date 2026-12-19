@@ -10,7 +10,7 @@ Scenario: TechViet Innovations (TVI) — HCMC HQ / Hanoi R&D / Da Nang Logistics
 | # | Decision | Reason |
 |---|----------|--------|
 | 1 | **EVE-NG Community 6.2 ISO, bare metal** on the 32 GB machine, second partition | 63 nodes/lab. EOL since June 2026 but irrelevant for a 6-week offline lab. Free v7 "Freemium" is capped at **7 nodes** — it cannot hold this topology. |
-| 2 | **Single lab host.** 18 nodes. | Cross-host links break EVPN MTU, flap OSPF/BGP, and double the image maintenance. |
+| 2 | **Single lab host.** 19 nodes. | Cross-host links break EVPN MTU, flap OSPF/BGP, and double the image maintenance. |
 | 3 | **HQ core = 2× Arista vEOS switches** (SVI + VRRP + LACP + OSPF ABR). Access = vIOS-L2, edge = vIOS. | vIOS-L2 has no OSPF/BGP, and routing-on-a-stick leaves the standby gateway unreachable whenever STP blocks its uplink. vEOS gives real SVIs. |
 | 4 | **DC fabric = 4× Arista vEOS** (2 spine + 2 leaf, EVPN-VXLAN), isolated pod off HQ core. | vIOS/vIOS-L2 cannot do VXLAN. Isolating the pod keeps it off the critical path. |
 | 5 | **SD-WAN = dual ISP + IPsec overlay + IP SLA tracking + PBR.** | Cisco vManage/vBond is not simulatable at this scale. |
@@ -29,7 +29,8 @@ Scenario: TechViet Innovations (TVI) — HCMC HQ / Hanoi R&D / Da Nang Logistics
 | vIOS-L2 access | 5 | 1 GB | 5 GB |
 | Linux services (DHCP/DNS + Netmiko) | 1 | 1 GB | 1 GB |
 | ZTNA gateway (Linux) | 1 | 512 MB | 0.5 GB |
-| **Total** | **18** | | **≈20.5 GB** (+~2 GB overhead) |
+| REMOTE-WORKER01 (ZTNA test client) | 1 | 512 MB | 0.5 GB |
+| **Total** | **19** | | **≈21 GB** (+~2 GB overhead) |
 
 Hard rules: **vEOS at 2 GB, never 4.** One Linux node serves DHCP/DNS *and* runs the automation script — do not import the `networktocode/network-automation` container.
 
@@ -51,6 +52,7 @@ Hard rules: **vEOS at 2 GB, never 4.** One Linux node serves DHCP/DNS *and* runs
 | Da Nang | DANANG-LOG-RTR01 | Branch edge, IPsec, DHCP relay | vIOS |
 | Da Nang | DANANG-LOG-SW01 | Access (IoT + scanners) | vIOS-L2 |
 | Transit | ISP-A-RTR01 / ISP-B-RTR01 | Dual-ISP underlay | vIOS |
+| Internet | REMOTE-WORKER01 | ZTNA remote-worker test client (public /29) | Ubuntu |
 
 ### VLAN register (single source of truth)
 
@@ -103,7 +105,7 @@ for import into the shared lab.
    `Report/evidence/E<chapter>.<n>_<what>_<device>.png`, e.g. `E4.7_bgp_summary_HCMC-EDGE-RTR01.png`.
    No capture = no claim. C rejects unproven sentences at assembly.
 3. **Lab slicing.** 16 GB laptops may run *one site* locally (Hanoi ≈ 2.5 GB) for config authoring.
-   Nothing counts until it is merged into the shared 18-node lab by **week 5**.
+   Nothing counts until it is merged into the shared 19-node lab by **week 5**.
 4. **Do not paste the spec's starter code.** It is not idempotent, has no pre/post
    `show ip interface brief`, and identical code hashes across groups trigger review.
    Rewrite it; C owns the final version.
@@ -146,7 +148,7 @@ Critical path: **A1 → A2 → OSPF (B2) → BGP/IPsec (B2)**. EVPN (B1) runs in
 
 | Who | This week |
 |---|---|
-| A2 | Shrink the Windows partition, install **EVE-NG 6.2 ISO** to the free space, verify 18 nodes boot. **This is the only true blocker.** |
+| A2 | Shrink the Windows partition, install **EVE-NG 6.2 ISO** to the free space, verify 19 nodes boot. **This is the only true blocker.** |
 | A1 | Confirm device inventory above, then build the IP schema from the `/30` transit links outward. |
 | B1 | Download vEOS 4.29/4.30 qcow2, build a 4-node fabric **standalone** on any 16 GB machine. |
 | B2 | Read `TASKS.md` T2.5–T2.6; prepare router baselines and the OSPF/IPsec config plan. |

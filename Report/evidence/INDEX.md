@@ -26,7 +26,7 @@ output in one frame. Crop out unrelated windows. Do not edit the text.
 | E5.1 | ACL applied + blocked ping guest -> corporate | HCMC-EDGE-RTR01 | B2 | ☐ |
 | E5.2 | `show ip access-list` hit counters incrementing | HCMC-EDGE-RTR01 | B2 | ☐ |
 | E5.3 | Port-security violation on a test port + recovery | HCMC-ACC-SW01 | A2 | ☐ |
-| E5.4 | WireGuard client reaches one resource, refused another | HCMC-ZTNA-GW01 | C | ☐ |
+| E5.4 | `ztna/verify.sh` output (8 PASS), plus `sudo wg show` | REMOTE-WORKER01 (`ztna/`) | C | ☐ |
 | E5.5 | `show policy-map interface` counters + jitter under load | HCMC-EDGE-RTR01 | B1 | ☐ |
 | E5.6 | Automation run 1 (changes) vs run 2 (no changes) | SRV01 terminal | C | ☐ |
 | E5.7 | `logs/automation.log` success + timeout line | HCMC-SRV01 | C | ☐ |

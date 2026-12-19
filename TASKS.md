@@ -26,6 +26,10 @@ TVI_Project_GroupXX/
 │   ├── README.md
 │   ├── backups/                     # <hostname>_<UTC-timestamp>.cfg
 │   └── logs/automation.log
+├── ztna/                            # §5.3 proof-of-principle (extra evidence)
+│   ├── roles.conf
+│   ├── setup_ztna.sh
+│   └── verify.sh
 └── README.md                        # repo root: what this is, how to run
 ```
 
@@ -119,6 +123,7 @@ say the number out loud.
 | 15 | DANANG-LOG-RTR01 | vIOS | 512 MB | Branch edge |
 | 16 | DANANG-LOG-SW01 | vIOS-L2 | 1 GB | Access (IoT + scanners) |
 | 17–18 | ISP-A/B-RTR01 | vIOS | 256 MB | Transit, one loopback each |
+| 19 | REMOTE-WORKER01 | Ubuntu | 512 MB | ZTNA test client on the ISP-A public /29 |
 
 **Why mixed images:** vIOS-L2 gives you the Cisco L2 feature set the rubric names
 (port-security, DHCP snooping, DAI) but cannot route. vEOS gives real SVIs, VRRP, LACP and
@@ -230,8 +235,11 @@ Zone model (write it as a table in Ch.5):
 - ACLs are stateful where possible (zone-based firewall on the edge) and stateless on SVIs.
 - Hardening: SSHv2 only, Telnet/HTTP off, SNMPv3 or disabled, `login block-for`,
   `exec-timeout`, banner, `no ip source-route`.
-- **ZTNA:** WireGuard on HCMC-ZTNA-GW01, one peer per role, `AllowedIPs` scoped to a single
-  subnet, `iptables` default-deny. Label it explicitly as a proof-of-principle in Ch.5.
+- **ZTNA:** WireGuard on HCMC-ZTNA-GW01, one peer per role (`exec`, `rnd`, `contractor`),
+  server-side `AllowedIPs` = tunnel IP/32 per peer, iptables FORWARD allow-list per role then
+  `-i wg0 -j DROP`, MASQUERADE out the VLAN 99 NIC. Gateway exposes a second NIC on the
+  public /29 (203.0.113.5/29); the client is node 19 REMOTE-WORKER01 (203.0.113.6/29) on the
+  ISP-A segment. Artifacts in `ztna/`; label it explicitly as a proof-of-principle in Ch.5.
 
 ## T2.9 QoS
 
@@ -270,7 +278,7 @@ Effort: S ≈ half a day, M ≈ 1–2 days, L ≈ 3+ days.
 |---|---|---|---|
 | 1 | Complete IPv4 plan for all sites from `T2.2`; derive all `/30`s from the transit pool | M | B2 can configure two routers from the sheet with no conflict |
 | 2 | IPv6 `/48` plan, `/64` per VLAN, `/127` transit | S | Same granularity as IPv4 |
-| 3 | Loopback + device-ID convention, applied to all 18 nodes | S | Last octet matches device number |
+| 3 | Loopback + device-ID convention, applied to all 16 network devices | S | Last octet matches device number |
 | 4 | Fig 2.1 logical topology | L | Every link labelled with subnet + VLAN + AS |
 | 5 | Fig 2.2 physical/site view | M | DC pod visibly isolated |
 | 6 | Fig 2.3 traffic flows | M | Three flows, colour-coded |
@@ -280,7 +288,7 @@ Effort: S ≈ half a day, M ≈ 1–2 days, L ≈ 3+ days.
 
 | # | Task | Effort | Done when |
 |---|---|---|---|
-| 1 | Partition, install EVE-NG 6.2 ISO, import vIOS/vIOS-L2/vEOS | L | 18 nodes boot; images at the right RAM |
+| 1 | Partition, install EVE-NG 6.2 ISO, import vIOS/vIOS-L2/vEOS | L | 19 nodes boot; images at the right RAM |
 | 2 | Cable the topology with the whole team in one session | M | Matches Fig 2.1 |
 | 3 | VLANs + explicit trunk lists on 5 access switches | M | `show vlan brief` correct on all |
 | 4 | LACP `Po1`/`Po2`, verify `SU` on every member | M | `show etherchannel summary` clean |
