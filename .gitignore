@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Lab images and binaries: never commit
+*.qcow2
+*.vmdk
+*.ova
+*.iso
+*.img
+*.bin
+
+# Automation runtime output (folders kept via .gitkeep)
+Automation/backups/*
+!Automation/backups/.gitkeep
+Automation/logs/*
+!Automation/logs/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets: never commit
+.env
+*.secret

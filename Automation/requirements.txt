@@ -1,0 +1,7 @@
+# Python automation runtime
+netmiko>=4.3,<5
+PyYAML>=6.0
+
+# Ansible appendix only (not needed for auto_provision.py):
+#   pip install "ansible>=9"
+#   ansible-galaxy collection install cisco.ios arista.eos

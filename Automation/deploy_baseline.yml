@@ -1,0 +1,139 @@
+---
+# Ansible appendix for Step 9. The graded automation deliverable is
+# auto_provision.py; this playbook does the same job the "Ansible way" and
+# is included in the report appendix.
+#
+# Requires collections: cisco.ios, arista.eos
+#   ansible-galaxy collection install cisco.ios arista.eos
+#
+# Credentials are never stored in this repo:
+#   ansible-playbook -i hosts.ini deploy_baseline.yml --ask-pass --ask-become-pass
+#
+# Scope note: EOS multi-line banner syntax is pushed by auto_provision.py;
+# this playbook covers backup, VLANs, NTP and syslog on both platforms.
+
+- name: TVI baseline provisioning and configuration backup
+  hosts: tvi
+  gather_facts: false
+
+  vars:
+    timestamp: "{{ lookup('pipe', 'date -u +%Y%m%dT%H%M%SZ') }}"
+    backup_dir: "{{ playbook_dir }}/backups"
+    ntp_server: 10.10.99.10
+    syslog_server: 10.10.99.10
+    banner_text: "Unauthorized access to TVI Corporate Infrastructure is prohibited."
+    standard_vlans:
+      - { vlan_id: 10, name: EXEC_FINANCE, state: active }
+      - { vlan_id: 20, name: RND_ENGINEERING, state: active }
+      - { vlan_id: 30, name: LOGISTICS_OPS, state: active }
+      - { vlan_id: 99, name: MANAGEMENT, state: active }
+
+  tasks:
+    - name: Ensure backup directory exists
+      ansible.builtin.file:
+        path: "{{ backup_dir }}"
+        state: directory
+        mode: "0755"
+      delegate_to: localhost
+      run_once: true
+
+    # ------------------------- capture state -------------------------------
+    - name: Capture running-config and ip interface brief (Cisco)
+      cisco.ios.ios_command:
+        commands:
+          - show running-config
+          - show ip interface brief
+      register: pre_cisco
+      when: ansible_network_os == 'cisco.ios.ios'
+
+    - name: Capture running-config and ip interface brief (Arista)
+      arista.eos.eos_command:
+        commands:
+          - show running-config
+          - show ip interface brief
+      register: pre_arista
+      when: ansible_network_os == 'arista.eos.eos'
+
+    - name: Save pre-change running-config backup (Cisco)
+      ansible.builtin.copy:
+        content: "{{ pre_cisco.stdout[0] }}\n"
+        dest: "{{ backup_dir }}/{{ inventory_hostname }}_{{ timestamp }}_backup.cfg"
+        mode: "0644"
+      delegate_to: localhost
+      when: ansible_network_os == 'cisco.ios.ios'
+
+    - name: Save pre-change running-config backup (Arista)
+      ansible.builtin.copy:
+        content: "{{ pre_arista.stdout[0] }}\n"
+        dest: "{{ backup_dir }}/{{ inventory_hostname }}_{{ timestamp }}_backup.cfg"
+        mode: "0644"
+      delegate_to: localhost
+      when: ansible_network_os == 'arista.eos.eos'
+
+    # ------------------------- VLANs (idempotent modules) -----------------
+    - name: Ensure standard VLANs exist (Cisco)
+      cisco.ios.ios_vlans:
+        config: "{{ standard_vlans }}"
+      when: ansible_network_os == 'cisco.ios.ios'
+
+    - name: Ensure standard VLANs exist (Arista)
+      arista.eos.eos_vlans:
+        config: "{{ standard_vlans }}"
+      when: ansible_network_os == 'arista.eos.eos'
+
+    # ------------------------- baseline lines ------------------------------
+    - name: Apply NTP, syslog and banner (Cisco)
+      cisco.ios.ios_config:
+        lines:
+          - "ntp server {{ ntp_server }}"
+          - "logging host {{ syslog_server }}"
+          - "banner motd ^C {{ banner_text }} ^C"
+      when: ansible_network_os == 'cisco.ios.ios'
+
+    - name: Apply NTP and syslog (Arista)
+      arista.eos.eos_config:
+        lines:
+          - "ntp server {{ ntp_server }}"
+          - "logging host {{ syslog_server }}"
+      when: ansible_network_os == 'arista.eos.eos'
+
+    # ------------------------- persist + verify ----------------------------
+    - name: Save running-config to startup (Cisco)
+      cisco.ios.ios_config:
+        save_when: modified
+      when: ansible_network_os == 'cisco.ios.ios'
+
+    - name: Save running-config to startup (Arista)
+      arista.eos.eos_config:
+        save_when: modified
+      when: ansible_network_os == 'arista.eos.eos'
+
+    - name: Capture post-change ip interface brief (Cisco)
+      cisco.ios.ios_command:
+        commands:
+          - show ip interface brief
+      register: post_cisco
+      when: ansible_network_os == 'cisco.ios.ios'
+
+    - name: Capture post-change ip interface brief (Arista)
+      arista.eos.eos_command:
+        commands:
+          - show ip interface brief
+      register: post_arista
+      when: ansible_network_os == 'arista.eos.eos'
+
+    - name: Save post-change ip interface brief (Cisco)
+      ansible.builtin.copy:
+        content: "{{ post_cisco.stdout[0] }}\n"
+        dest: "{{ backup_dir }}/{{ inventory_hostname }}_{{ timestamp }}_ipbrief_after.txt"
+        mode: "0644"
+      delegate_to: localhost
+      when: ansible_network_os == 'cisco.ios.ios'
+
+    - name: Save post-change ip interface brief (Arista)
+      ansible.builtin.copy:
+        content: "{{ post_arista.stdout[0] }}\n"
+        dest: "{{ backup_dir }}/{{ inventory_hostname }}_{{ timestamp }}_ipbrief_after.txt"
+        mode: "0644"
+      delegate_to: localhost
+      when: ansible_network_os == 'arista.eos.eos'
