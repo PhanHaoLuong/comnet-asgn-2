@@ -1,0 +1,129 @@
+{
+  "source": "A1 TVI topology PDF / prior sheet; verify host ports and SVI addresses with A1",
+  "nodes": {
+    "HCMC-DC-SPINE01": {
+      "lo": "10.10.255.6",
+      "v6lo": "2001:db8:10:255::6",
+      "role": "spine",
+      "interfaces": [
+        [
+          "Ethernet1",
+          "HCMC-DC-LEAF01 Ethernet1",
+          "10.255.0.21/30",
+          "2001:db8:255:6::/127"
+        ],
+        [
+          "Ethernet2",
+          "HCMC-DC-LEAF02 Ethernet1",
+          "10.255.0.25/30",
+          "2001:db8:255:7::/127"
+        ]
+      ],
+      "neighbors": [
+        "10.10.255.8",
+        "10.10.255.9"
+      ]
+    },
+    "HCMC-DC-SPINE02": {
+      "lo": "10.10.255.7",
+      "v6lo": "2001:db8:10:255::7",
+      "role": "spine",
+      "interfaces": [
+        [
+          "Ethernet1",
+          "HCMC-DC-LEAF01 Ethernet2",
+          "10.255.0.29/30",
+          "2001:db8:255:8::/127"
+        ],
+        [
+          "Ethernet2",
+          "HCMC-DC-LEAF02 Ethernet2",
+          "10.255.0.33/30",
+          "2001:db8:255:9::/127"
+        ]
+      ],
+      "neighbors": [
+        "10.10.255.8",
+        "10.10.255.9"
+      ]
+    },
+    "HCMC-DC-LEAF01": {
+      "lo": "10.10.255.8",
+      "v6lo": "2001:db8:10:255::8",
+      "role": "leaf",
+      "interfaces": [
+        [
+          "Ethernet1",
+          "HCMC-DC-SPINE01 Ethernet1",
+          "10.255.0.22/30",
+          "2001:db8:255:6::1/127"
+        ],
+        [
+          "Ethernet2",
+          "HCMC-DC-SPINE02 Ethernet1",
+          "10.255.0.30/30",
+          "2001:db8:255:8::1/127"
+        ],
+        [
+          "Ethernet3",
+          "HCMC-CORE-SW01 Ethernet8",
+          "10.255.0.10/30",
+          "2001:db8:255:3::1/127"
+        ],
+        [
+          "Ethernet4",
+          "HCMC-CORE-SW02 Ethernet8",
+          "10.255.0.14/30",
+          "2001:db8:255:4::1/127"
+        ]
+      ],
+      "neighbors": [
+        "10.10.255.6",
+        "10.10.255.7"
+      ],
+      "svi4": "10.10.100.2/24",
+      "svi6": "2001:db8:10:100::2/64",
+      "remote_vtep": "10.10.255.9"
+    },
+    "HCMC-DC-LEAF02": {
+      "lo": "10.10.255.9",
+      "v6lo": "2001:db8:10:255::9",
+      "role": "leaf",
+      "interfaces": [
+        [
+          "Ethernet1",
+          "HCMC-DC-SPINE01 Ethernet2",
+          "10.255.0.26/30",
+          "2001:db8:255:7::1/127"
+        ],
+        [
+          "Ethernet2",
+          "HCMC-DC-SPINE02 Ethernet2",
+          "10.255.0.34/30",
+          "2001:db8:255:9::1/127"
+        ]
+      ],
+      "neighbors": [
+        "10.10.255.6",
+        "10.10.255.7"
+      ],
+      "svi4": "10.10.100.3/24",
+      "svi6": "2001:db8:10:100::3/64",
+      "remote_vtep": "10.10.255.8"
+    }
+  },
+  "vlan": 100,
+  "vni": 10100,
+  "bgp_as": 65001,
+  "gateway4": "10.10.100.1",
+  "gateway6": "2001:db8:10:100::1",
+  "virtual_mac": "02:00:00:00:01:00",
+  "host_ports": {
+    "HCMC-DC-LEAF01": "Ethernet5",
+    "HCMC-DC-LEAF02": "Ethernet5"
+  },
+  "test_hosts": {
+    "hostA": "10.10.100.11/24",
+    "hostB": "10.10.100.12/24"
+  }
+}

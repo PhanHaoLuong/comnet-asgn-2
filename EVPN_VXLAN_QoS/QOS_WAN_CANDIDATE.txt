@@ -1,0 +1,45 @@
+! B1 QoS PROPOSAL -- REVIEW ONLY, NOT APPLIED TO HCMC-EDGE-RTR01.cfg
+! Platform: Cisco IOS/vIOS; syntax and feature support MUST be verified in the lab.
+! B2 owns the edge config; B1 owns the QoS policy design and measurements.
+!
+! STEP 1: Ingress marking (NOT configured here: trusted voice host/subnet unknown).
+! Create an ACL matching ONLY approved voice endpoints and protocols; attach
+! a marking service-policy at their ingress trust boundary; set dscp ef (46).
+! Do not unconditionally trust DSCP values supplied by Guest/IoT clients.
+! Example conceptual pattern (fill in approved sources and platform syntax):
+!  class-map match-all TVI-APPROVED-VOICE-IN
+!   match access-group name TVI-VOICE-ALLOWLIST
+!  policy-map TVI-MARK-IN
+!   class TVI-APPROVED-VOICE-IN
+!    set dscp ef
+!
+! STEP 2: WAN egress classification and LLQ on a correctly sized bottleneck.
+class-map match-any TVI-VOICE
+ match dscp ef
+!
+class-map match-any TVI-VIDEO
+ match dscp af41
+!
+policy-map TVI-WAN-EGRESS
+ class TVI-VOICE
+  priority percent 30
+ class TVI-VIDEO
+  bandwidth remaining percent 30
+ class class-default
+  fair-queue
+!
+! STEP 3: Attach only after B2 review (this is still commented intentionally):
+! interface GigabitEthernet0/0
+!  service-policy output TVI-WAN-EGRESS
+! interface GigabitEthernet0/1
+!  service-policy output TVI-WAN-EGRESS
+!
+! Optional: if the virtual egress line is faster than the test bottleneck,
+! consider a parent shaper at the agreed WAN rate (e.g. 10 Mbps) and nest
+! the child policy. The nested/shaper syntax must be tested on exact vIOS.
+! Otherwise QoS may never be exercised because no egress queue builds up.
+!
+! VERIFY: show policy-map interface GigabitEthernet0/0
+! VERIFY: compare voice latency/jitter/loss under bulk-load with and without QoS.
+! CHECK: for IPsec paths, verify DSCP on outer ESP packets if applicable.
+! NOTE: output counters do not prove improvement in jitter; measure both.
