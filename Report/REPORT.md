@@ -49,7 +49,7 @@ The design was implemented in a 19-node EVE-NG lab across the three sites and te
 
 # 2. Architecture & Topology
 
-> **DRAFT v1 (C, from A1's design pack in `Report/design/`).** A1 to verify and rewrite in the team's own words; figure exports still pending.
+> **v1.1 — converted from A1's design pack (`Report/design/`) with the three figures exported to `Report/figures/`.** The team still rewrites this in its own words before submission (Criterion 7).
 
 ### 2.1 Design principles
 
@@ -79,9 +79,11 @@ The network has three TVI sites plus two provider routers that simulate the inte
 | Transit | `ISP-A-RTR01` (AS 65100), `ISP-B-RTR01` (AS 65200) | Simulated providers; one shared link and a link to each site |
 | Test | `REMOTE-WORKER01` | Remote worker on an ISP segment for the ZTNA proof of principle |
 
-Routing domains: **OSPF** (OSPFv2 + OSPFv3, areas 0/1/2) is the IGP inside and between TVI sites over the routed links and IPsec tunnels; **eBGP** (AS 65000 ↔ 65100/65200) exchanges only the public prefixes and a default route; **iBGP 65000** runs over the IPsec tunnels; the data-centre **EVPN** overlay uses its own AS 65001.
+Routing domains: **OSPF** (OSPFv2 + OSPFv3, areas 0/1/2) is the IGP inside and between TVI sites over the routed links and IPsec tunnels; **eBGP** (AS 65000 ↔ 65100/65200) exchanges only the public prefixes and a default route; **iBGP 65000** runs over the IPsec tunnels — `Tu1` HQ↔Hanoi and `Tu2` HQ↔Da Nang, plus `Tu3` Hanoi↔Da Nang (`10.255.0.136/30`, iBGP only) so one branch reaches the other without HQ, and HQ traffic can fall back through the other branch if a tunnel fails; the data-centre **EVPN** overlay uses its own AS 65001.
 
-> **[FIGURE 2.1]** `Report/figures/fig2_1_logical.png` — export page 1 ("Fig 2.1 Logical topology") of `Report/design/TVI_topology_diagrams.drawio`. Legend, link roles, VLANS and routing summary are in the drawing.
+![Figure 2.1 — Logical topology](figures/fig2_1_logical.png)
+
+*Figure 2.1 — Logical topology: all three sites, link subnets, VLANs, AS boundaries, trust zones, legend and routing summary (page 1 of `Report/design/TVI_topology_diagrams.drawio`).*
 
 ### 2.3 Physical / site topology
 
@@ -90,7 +92,9 @@ Routing domains: **OSPF** (OSPFv2 + OSPFv3, areas 0/1/2) is the IGP inside and b
 - **Da Nang** — one rack: `DANANG-LOG-RTR01` and `DANANG-LOG-SW01`.
 - **Cabling** — access links are copper 1G; inter-switch and core links are fibre (10G/40G design target). The EVE-NG lab proves link roles and redundancy, not throughput; the wireless layer (Wi-Fi 6 APs, WLC/CAPWAP) is a design item only.
 
-> **[FIGURE 2.2]** `Report/figures/fig2_2_physical.png` — export page 2 ("Fig 2.2 Physical and site topology") of `TVI_topology_diagrams.drawio`.
+![Figure 2.2 — Physical and site topology](figures/fig2_2_physical.png)
+
+*Figure 2.2 — Physical and site topology: HQ racks and closets, the isolated data-centre pod, branch racks, and the fibre/copper/WAN legends (page 2 of the drawio source).*
 
 **Known limitation:** both campus-to-DC links terminate on `HCMC-DC-LEAF01` (to `CORE-SW01` Et8 and `CORE-SW02` Et8), so the data-centre handoff is single-homed at the border leaf. Inside the pod, spines and leaves are fully redundant; the border remains one device.
 
@@ -102,7 +106,9 @@ Three flows justify the design; each is annotated in Figure 2.3.
 2. **Hanoi AI lab to the HCMC private cloud.** VLAN 20 traffic from the R&D servers reaches the Hanoi router and crosses the internet inside the IPsec tunnel to `HCMC-EDGE-RTR01`. It then follows OSPF through the core to `HCMC-DC-LEAF01`, which encapsulates it in VXLAN (VNI 10100, VLAN 100) towards the destination leaf and `10.10.100.0/24`. Routing information is exchanged by OSPF inside each site and by iBGP over the tunnel (Hanoi advertises `10.20.0.0/16`, HQ advertises `10.10.0.0/16`).
 3. **Automation and management.** Only `HCMC-SRV01` (`10.10.99.10`, VLAN 99) may open SSH sessions to devices. It reaches switches on their VLAN 99 addresses and routers/cores/spines/leaves on their Loopback0 addresses — routed over OSPF and, for branches, inside the IPsec tunnels. Access lists on the management plane limit SSH to this source.
 
-> **[FIGURE 2.3]** `Report/figures/fig2_3_flows.png` — export page 3 ("Fig 2.3 Traffic flows") of `TVI_topology_diagrams.drawio`.
+![Figure 2.3 — Traffic flows](figures/fig2_3_flows.png)
+
+*Figure 2.3 — The three annotated flows: branch→SaaS without HQ backhaul, Hanoi R&D→HCMC private cloud over IPsec and VXLAN, and automation→management (page 3 of the drawio source).*
 
 ### 2.5 Demarcation, autonomous systems and vendor boundaries
 
@@ -127,7 +133,7 @@ Three flows justify the design; each is annotated in Figure 2.3.
 
 # 3. IP Addressing Schema (IPv4/IPv6)
 
-> **DRAFT v1 (C, converted from A1's `Report/design/TVI_IP_Plan.xlsx`).** A1 to verify. Open items marked `[A1]` must be completed before submission: DHCP pool ranges for four VLANs, the 2030 IoT forecast, and the IPv6 host-address convention.
+> **v1.1 — converted from A1's `Report/design/TVI_IP_Plan.xlsx` and reconciled** (DHCP pools, 2030 IoT row, IPv6 host convention, VLAN 90/999, `REMOTE-WORKER01`). The team still rewrites this in its own words.
 
 ### 3.1 Allocation strategy
 
@@ -190,7 +196,7 @@ The requirement is to grow from 4,000 users to 10,000+ by 2030 — a factor of *
 | LOGISTICS_OPS | 10.30.28.0/22 | 1,022 | 500 | 1,250 | No | 10.30.24.0/21 | 2,046 |
 | IOT | 10.30.128.0/18 | 16,382 | 10,000 | 25,000 (same ×2.5) | No | + 10.30.64.0/18 → 10.30.64.0/17 | 32,766 |
 
-- **Growth factor applied to IoT:** `[A1]` the workbook left this row open ("no forecast yet"). Using the same 2.5× gives 25,000 devices, which exceeds 16,382; joining the adjacent free `/18` below (`10.30.64.0/18`) yields `10.30.64.0/17` = 32,766 hosts and resolves it. **A1 to confirm the forecast and the block.**
+- **Growth factor applied to IoT:** the original plan left this row open; applying the same 2.5× as users gives 25,000 devices, which exceeds 16,382. Joining the adjacent free `/18` below (`10.30.64.0/18`) to the current `10.30.128.0/18` yields `10.30.64.0/17` = 32,766 hosts, covering 25,000 with 7,766 spare. This is an explicit assumption (same growth factor as users) — state it as such when the report is polished.
 - **Spare capacity per site after expansion:** HQ still has 10.10.0.0/16 − (10.10.8/22 + 10.10.16/20 + 10.10.40/23 + 10.10.70/28 + 10.10.99/24 + 10.10.100/24 + 10.10.255/24 + 10.10.200/24) free; Hanoi and Da Nang each keep the majority of their `/16`. No site needs a second block.
 - **Deliberate over-allocation:** IoT is given 16,382 addresses for 10,000 devices (61% used). That waste is the point — it buys a growth step without renumbering, and Da Nang's IoT fleet is the least predictable part of the estate.
 - **Small pools are not waste:** /28 for DMZ (14 hosts) and /24 for management (254) are sized to the actual device count, not rounded up.
@@ -209,7 +215,7 @@ Every site receives a `/48` from the documentation prefix `2001:db8::/32` (a pro
 | HQ | | MANAGEMENT (99) | 2001:db8:10:99::/64 | 2001:db8:10:99::1 |
 | HQ | | DC_SERVERS (100) | 2001:db8:10:100::/64 | 2001:db8:10:100::1 |
 | HQ | | DMZ_ZTNA | 2001:db8:10:70::/64 | 2001:db8:10:70::1 |
-| HQ | | Remote workers `[proposed]` | 2001:db8:10:200::/64 | 2001:db8:10:200::1 |
+| HQ | | Remote workers | 2001:db8:10:200::/64 | 2001:db8:10:200::1 |
 | Hanoi | 2001:db8:20::/48 | RND_ENGINEERING (20) | 2001:db8:20:20::/64 | 2001:db8:20:20::1 |
 | Hanoi | | MANAGEMENT (99) | 2001:db8:20:99::/64 | 2001:db8:20:99::1 |
 | Da Nang | 2001:db8:30::/48 | LOGISTICS_OPS (30) | 2001:db8:30:30::/64 | 2001:db8:30:30::1 |
@@ -218,7 +224,7 @@ Every site receives a `/48` from the documentation prefix `2001:db8::/32` (a pro
 | Shared | 2001:db8:255::/48 | Point-to-point links, tunnels | 2001:db8:255::/64 sliced into `/127`s (one per link number) | — |
 | Shared | 2001:db8:255::/48 | Loopbacks | `2001:db8:<site>:255::<n>/128` | — |
 
-- **Interface identifiers:** infrastructure addresses are static and low (`::1` gateway, `::2`/`::3` on the two core switches, matching the IPv4 pattern); `[A1 to confirm]` host allocation — recommended SLAAC (EUI-64) for user VLANs, because it needs no DHCPv6 server while permanent DNS options are delivered by RDNSS/DHCPv6.
+- **Interface identifiers:** infrastructure addresses are static and low (`::1` gateway, `::2`/`::3` on the two core switches, matching the IPv4 pattern); user VLANs use SLAAC (EUI-64), which needs no DHCPv6 server, with DNS learned from RDNSS or DHCPv6.
 - **Routing:** OSPFv3 runs in the same areas as OSPFv2 (area 0 at HQ, 1 at Hanoi, 2 at Da Nang); loopbacks are `/128`s as in the IPv4 plan. Dual-stack is configured on all routed links and gateways; the ISP sessions carry IPv6 on `/127` links.
 - **Waste:** a `/64` holding a handful of hosts looks wasteful but is the standard unit of IPv6 allocation; the `/48` leaves 65,536 `/64`s per site for future VLANs.
 
@@ -228,7 +234,16 @@ Every site receives a `/48` from the documentation prefix `2001:db8::/32` (a pro
 - **VRRP mastership.** `HCMC-CORE-SW01` is master (priority 110) for VLANs 10, 40 and 99; `HCMC-CORE-SW02` is master for VLAN 60. `[Verify: live capture shows VLAN 60 elected on SW01 — see STATUS.md]`
 - **Static reservations.** All infrastructure is static: loopbacks, `/30` and `/127` links, the data-centre servers, DMZ, management, and the VRRP/anycast gateways. DHCP is never used for management or DC.
 - **Centralised DHCP.** One server, `HCMC-SRV01` at `10.10.99.10`, serves every VLAN at every site. HQ SVIs point at it directly (`ip helper-address 10.10.99.10`); the branch routers relay the same helper address across the IPsec tunnels, and leases are seen at Hanoi and Da Nang (`10.20.16.100`, `10.30.28.100`, `10.30.128.100`).
-- **DHCP pools.** `[A1 to complete]` — the workbook defines the pool only for EXEC_FINANCE (`.11`–`.254`); HQ_STAFF, GUEST, RND, LOGISTICS and IOT ranges are blank. Live leases start at `.100`, so the convention must be fixed to match the server before submission.
+- **DHCP pools.** Every user VLAN draws from `.100` to the last usable address; `.1–.99` is reserved for the gateway, VRRP real addresses and static infrastructure. This is the convention the running DHCP server uses (branch leases start at `.100`). Management, data-centre and DMZ hosts are static and never use DHCP.
+
+| VLAN | Pool (`ip helper-address 10.10.99.10`) |
+|---|---|
+| EXEC_FINANCE (10, /23) | 10.10.10.100 – 10.10.11.254 |
+| HQ_STAFF (60, /21) | 10.10.16.100 – 10.10.23.254 |
+| GUEST (40, /23) | 10.10.40.100 – 10.10.41.254 |
+| RND_ENGINEERING (20, /21) | 10.20.16.100 – 10.20.23.254 |
+| LOGISTICS_OPS (30, /22) | 10.30.28.100 – 10.30.31.254 |
+| IOT (50, /18) | 10.30.128.100 – 10.30.191.254 |
 - **Management reachability.** Routers, cores, edge and data-centre switches are reached on Loopback0 (`10.10.255.1/.2/.5`, `.6`–`.9`, `10.20.255.12`, `10.30.255.15`); Layer 2 access switches on VLAN 99 (`.103/.104`, `.113/.114`, `.116`). The same convention is used by `Automation/inventory.yaml`.
 
 ---
@@ -566,7 +581,7 @@ Measurement for F2–F5: continuous ping (1/s) from a host in the affected VLAN;
 
 > Source: A1's `Report/design/TVI_IP_Plan.xlsx` (sheets *Thiết bị*, *Link Layer 3*, *Link Layer 2*), translated. Use this as the reference for the running-config check.
 >
-> **Missing from A1's device sheet:** `REMOTE-WORKER01` (the ZTNA test client, node 19 in the lab, Ubuntu, on an ISP test segment). Add it to the inventory in the next plan revision.
+> `REMOTE-WORKER01` (the ZTNA test client, node 19 in the lab) was added to the plan's device sheet as row 19; it is not in A1's original 18-device list.
 
 ### A.1 Devices
 
@@ -590,6 +605,7 @@ Measurement for F2–F5: continuous ping (1/s) from a host in the affected VLAN;
 | 16 | DANANG-LOG-SW01 | Da Nang | vIOS-L2 | 10.30.255.16/32 | 10.30.99.116 | 2001:db8:30:255::16/128 | managed on VLAN 99; last octet = 100 + device no. |
 | 17 | ISP-A-RTR01 | ISP | vIOS | 198.51.100.17/32 | 198.51.100.17 | 2001:db8:a1:255::17/128 | Loopback8 8.8.8.8/32 simulates the internet |
 | 18 | ISP-B-RTR01 | ISP | vIOS | 192.0.2.18/32 | 192.0.2.18 | 2001:db8:b1:255::18/128 | Loopback8 8.8.8.8/32 simulates the internet |
+| 19 | REMOTE-WORKER01 | ISP segment | Ubuntu | — | — | — | ZTNA test client (lab node 19); not in A1's original sheet |
 
 ### A.2 Layer 3 links and tunnels
 

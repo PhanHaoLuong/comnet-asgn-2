@@ -185,3 +185,14 @@ is A2/B2's re-export checklist); `Automation/tests/test_pipeline.py` (mocked Net
 first run sends only missing lines, second run sends nothing, dry-run, Arista banner, rename,
 dead-node skip). Also fixed a real bug the test exposed: a VLAN name rename was counted as
 "no change" and never applied. TASKS.md T2.2–T2.7 synced to A1's plan.
+
+---
+
+## 8. A1 pack — closed (Dec 23)
+
+A1's production is complete. Figures exported to `Report/figures/`; the xlsx errata are
+closed in `Report/design/TVI_IP_Plan.xlsx` (DHCP pools `.100` start; VLAN 90/999 rows;
+IPv6 WireGuard `/64` + SLAAC note; `REMOTE-WORKER01` row 19; 2030 IoT row → `10.30.64.0/17`;
+transit links 19 used); Ch.2/Ch.3 converted and reconciled in `Report/REPORT.md`.
+Remaining A1-related items: Tu3 confirmation (being built by B2 — keep it in the figures),
+B2's edge alignment to the plan, and an A1 read-through of Ch.2/Ch.3.
