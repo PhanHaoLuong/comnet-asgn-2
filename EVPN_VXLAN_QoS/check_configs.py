@@ -55,7 +55,13 @@ def verify() -> None:
         text=(CFG_DIR/(name+'.cfg')).read_text(encoding='utf-8')
         assert f'ip address {ipv4}' in text, name
         assert 'no passive-interface Ethernet8' in text, name
-    assert 'enable secret' not in '\n'.join((CFG_DIR/(n+'.cfg')).read_text() for n in NODES)
+    # no plaintext secrets: every 'secret' value must be a <PLACEHOLDER> or a hash
+    for n in NODES:
+        for line in (CFG_DIR / (n + '.cfg')).read_text().splitlines():
+            if 'secret' in line.lower():
+                value = line.split()[-1]
+                assert value.startswith('<') or value.startswith('$') or value.lower().startswith('sha'), \
+                    f'plaintext secret in {n}: {line.strip()}'
     print('PASS: 4 candidate configs / unique loopbacks / IPv4+IPv6 links / EVPN peering / VXLAN / campus core references')
     print('NOTE: Static only. No EOS CLI parsing, OSPF adjacencies, BGP EVPN sessions or VXLAN traffic tested.')
 
