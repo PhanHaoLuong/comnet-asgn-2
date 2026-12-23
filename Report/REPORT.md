@@ -151,19 +151,58 @@ The design was implemented in a 19-node EVE-NG lab across the three sites and te
 
 ### 4.3 Underlay Routing (OSPFv3)
 
-- Single-area vs. multi-area, and the area boundaries chosen.
-- Metric manipulation to prefer the primary core path.
-- Passive interfaces on all user subnets — and why this matters at TVI's churn rate.
+TVI runs a **dual-stack multi-area OSPF underlay** (OSPFv2 for IPv4, OSPFv3 for IPv6) rather than a single flat Area 0. At TVI's scale—over 2,000 HQ users, 1,500+ Hanoi R&D engineers, and 500 Da Nang staff alongside 10,000 IoT devices—a single area would flood every link-state update (LSA) across all three cities. Any link flap or interface churn in a branch warehouse would force the HQ backbone and data centre border to run a full SPF recalculation, risking unnecessary latency spikes for latency-sensitive warehouse and voice traffic.
+
+**Area boundaries and ABR summarisation.** Routing is segmented along site boundaries:
+
+| Area | Site / Scope | Participating Devices | Summary Advertised to Area 0 |
+|---|---|---|---|
+| **Area 0 (Backbone)** | HCMC HQ Campus, Edge & DC Border | `HCMC-CORE-SW01/02`, `HCMC-EDGE-RTR01`, `HCMC-DC-LEAF01` (handoff) | — |
+| **Area 1** | Hanoi R&D (1,500+ users) | `HANOI-RND-RTR01` (over `Tu1` GRE/IPsec) | `10.20.0.0/16` · `2001:db8:20::/48` |
+| **Area 2** | Da Nang Logistics (500+ staff, 10,000 IoT) | `DANANG-LOG-RTR01` (over `Tu2` GRE/IPsec) | `10.30.0.0/16` · `2001:db8:30::/48` |
+
+`HCMC-EDGE-RTR01` acts as the **Area Border Router (ABR)** between Area 0 and the two branch areas over the encrypted GRE/IPsec tunnels (`Tu1`/`Tu2`, §4.4). It applies `area 1 range` and `area 2 range` summaries for both IPv4 and IPv6 so that Da Nang's IoT churn (~2,000 daily DHCP leases and sensor flaps) never triggers a full SPF run in Area 0, and HQ's routing table holds **one summary prefix per branch** rather than individual VLAN prefixes. Every transit link uses `network point-to-point` over `/30` (IPv4) and `/127` (IPv6) addressing to skip DR/BDR election delays and speed up convergence.
+
+**Deterministic path preference (metric manipulation).** Relying on default OSPF reference bandwidth produces equal-cost paths across virtual `vEOS`/`vIOS` links, splitting traffic unpredictably between the primary and backup core switches. Explicit dual-stack OSPF costs enforce a clean primary-first hierarchy:
+
+- **Primary path (cost `10`):** Inter-core transit (`Vlan90`), `HCMC-CORE-SW01` `Ethernet7`/`Ethernet8`, and `HCMC-EDGE-RTR01` `GigabitEthernet0/2` (toward `SW01`).
+- **Backup path (cost `100`):** `HCMC-CORE-SW02` `Ethernet7`/`Ethernet8` and `HCMC-EDGE-RTR01` `GigabitEthernet0/3` (toward `SW02`).
+
+In normal operation, traffic between the HQ edge, campus core, and data centre border traverses `HCMC-CORE-SW01` (cost `10`). If a primary link or `SW01` fails, OSPF converges onto the `SW02` backup path (cost `100`) without manual intervention.
+
+**Passive interfaces (`passive-interface default`).** All devices configure `passive-interface default` for both OSPFv2 and OSPFv3 and explicitly enable `no passive-interface` only on transit links (`Vlan90`, `Ethernet7`, `Ethernet8` on HQ cores; `Gi0/2`, `Gi0/3` on `HCMC-EDGE-RTR01`; and `Tu1`/`Tu2` for branch tunnels). User, Guest, IoT, and Management SVIs (`VLAN 10/20/30/40/50/60/99`) plus `Loopback0` remain advertised as stubs without sending Hello packets. This achieves two concrete goals:
+
+1. **Security:** A rogue router or compromised device on Da Nang's 10,000-device IoT VLAN or HQ's Guest VLAN cannot form an OSPF adjacency or inject false routes.
+2. **Stability & overhead:** Eliminating Hello traffic and DR/BDR elections on high-churn user and IoT subnets cuts control-plane noise and keeps router CPU free for forwarding.
 
 > **[EVIDENCE 4.5]** `show ip ospf neighbor` full adjacency at all three sites.
 > **[EVIDENCE 4.6]** `show ip route ospf` showing the expected next-hop preference.
 
 ### 4.4 Overlay Routing (BGP) and WAN Edge
 
-- eBGP to two ISPs: AS numbering, what is advertised, local-preference for primary egress.
-- iBGP/IPsec overlay between HQ and branches: why IPsec and not MPLS at this budget.
-- Route summarisation at branch edges — connect it to the 2030 table-size target.
-- **SD-WAN implementation:** IP SLA tracking + PBR path selection; what happens when ISP-A dies.
+TVI's legacy hub-and-spoke WAN forced branch traffic through HCMC HQ on a single path, adding unnecessary latency for Hanoi's AI/cloud engineers and leaving Da Nang's logistics hub exposed to a single ISP outage. The redesigned WAN separates **internet underlay peering (eBGP)** from **private inter-site connectivity (IPsec + iBGP)** and adds automated path failover.
+
+**Dual-ISP eBGP peering.** Each site edge router belongs to TVI Autonomous System **`65000`** and peers directly with two independent providers—`ISP-A-RTR01` (**AS `65100`**) and `ISP-B-RTR01` (**AS `65200`**)—to enable direct local internet breakout without backhauling SaaS traffic through HQ:
+
+- **HQ (`HCMC-EDGE-RTR01`)** advertises its public block `203.0.113.0/29` (anchored to `Null0` for stability); **Hanoi** advertises `203.0.113.8/29`; **Da Nang** advertises `203.0.113.16/29`.
+- Inbound prefix-list filtering restricts each site to advertising only its own `/29`, preventing accidental transit routing between `ISP-A` and `ISP-B`.
+- **Primary egress selection:** `HCMC-EDGE-RTR01` sets **`local-preference 200`** on routes learned from `ISP-A` and **`100`** on routes from `ISP-B`, ensuring all outbound traffic deterministically leaves via `ISP-A` while both links are healthy.
+
+**IPsec IKEv2 overlay and iBGP (`AS 65000`).** Rather than leasing expensive private MPLS circuits across three cities, TVI builds encrypted **IKEv2 IPsec tunnels** (AES-256 encryption, SHA-256 integrity, documented PSK placeholder) directly over commodity dual-ISP broadband:
+
+- `Tu1` (`10.255.0.128/30`): **HQ ↔ Hanoi** (east–west R&D access to HCMC private cloud).
+- `Tu2` (`10.255.0.132/30`): **HQ ↔ Da Nang** (logistics & centralised DHCP/NTP/management).
+- `Tu2` (`10.255.0.136/30`): **Hanoi ↔ Da Nang** (direct branch-to-branch path avoiding HQ hairpinning).
+
+Inside the overlay, **iBGP (`AS 65000`)** exchanges site summaries with **`next-hop-self`** so branch routers resolve remote prefixes cleanly to the tunnel endpoints. Combined with NAT/PAT overload (using each site's public `/29` and a static NAT entry mapping `HCMC-ZTNA-GW01` `10.10.70.11` to `203.0.113.2`), internal RFC 1918 addresses stay completely hidden from the ISP underlay.
+
+**Branch summarisation and 2030 scale.** Advertising one summary prefix per site (`10.10.0.0/16` HQ, `10.20.0.0/16` Hanoi, `10.30.0.0/16` Da Nang) keeps the WAN routing table flat at **3 internal prefixes** instead of dozens of per-VLAN routes. As TVI grows from 4,000 users today to 10,000+ users by 2030 (and splits or expands subnets such as `10.20.16.0/20` or `10.30.24.0/21`), no branch-wide BGP table expansion or HQ peering redesign is required.
+
+**SD-WAN failover (IP SLA + Policy-Based Routing).** Standard eBGP reacts quickly to a hard link-down, but misses "brownout" failures where the ISP interface stays `up/up` while upstream routing fails. `HCMC-EDGE-RTR01` closes this gap with an **IP SLA ICMP probe** targeting `8.8.8.8` over `ISP-A`, coupled to a **track object** and a **PBR `route-map`**:
+
+- When the probe succeeds, normal routing forwards traffic to `ISP-A` (`local-preference 200`).
+- When the probe fails, the PBR `route-map` withdraws the `ISP-A` next-hop and shifts traffic immediately to `ISP-B`.
+- **Order of operations (design constraint):** Cisco IOS evaluates **PBR before NAT**. The `route-map` is intentionally applied on the **LAN-facing interfaces** (pre-NAT) rather than the WAN interface; otherwise source addresses are already translated before PBR inspects them, breaking failover and return symmetry.
 
 > **[EVIDENCE 4.7]** `show ip bgp summary` — both sessions Established.
 > **[EVIDENCE 4.8]** `show crypto ipsec sa` — tunnel UP, counters incrementing.
@@ -180,8 +219,15 @@ The design was implemented in a 19-node EVE-NG lab across the three sites and te
 
 ### 4.6 Convergence Summary
 
-- One table: failure | detected by | reconverges in | user impact. This table is what
-  Criterion 6 is actually looking for.
+Table 4.1 consolidates the failure detection mechanisms, measured lab recovery times, and user impact across all redundancy layers. Final timings are populated from the failover captures in Chapter 6 (`E6.3–E6.6`).
+
+| Failure Scenario | Detection Mechanism | Reconvergence Time | User Impact | Evidence |
+|---|---|---|---|---|
+| **HQ core LACP member link down** | LACP link-loss signalling | `[MEASURED: < 1 s]` | Zero packet loss; traffic hashes across surviving bundle member | `E6.3` |
+| **VRRP master switch down (`SW01`, VLAN 10)** | VRRP advertisement timeout (default `1 s` adv / `3.57 s` down) | **~3.6 s** (measured in lab; auto-preempt back when `SW01` restores) | Brief gateway pause (~1–3 pings dropped); automatic failback via `preempt` | `E6.4` |
+| **HQ primary OSPF path down (`Et7`/`Gi0/2`)** | Interface down / OSPF Dead timer | `[MEASURED: s]` | Traffic shifts from `SW01` (cost `10`) to `SW02` (cost `100`) | `E4.6` |
+| **Primary ISP down (`ISP-A`, `Gi0/0`)** | IP SLA ICMP probe (`8.8.8.8`) + track (`delay down 2 s`) + PBR | **3.2 s** (`09:06:50.749` BGP down → `09:06:53.971` Track 1 Down) | Outbound traffic shifts cleanly from `198.51.100.2` (`ISP-A`) to `192.0.2.2` (`ISP-B`) | `E4.9` / `E6.5` |
+| **Direct IPsec tunnel down (`Hanoi↔DaNang`, `Tu2`)** | Interface/OSPF down (fast) + iBGP hold timer | **~2 s** OSPF drop (`10:23:12` → `10:23:14`); ~175 s iBGP hold expiry (`10:26:07`) | Branch-to-branch traffic falls back from 1-hop (`10.255.0.138`) to 2-hop via HQ (`10.255.1.1` → `10.255.1.6`) | `E6.6` |
 
 ---
 
