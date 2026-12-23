@@ -59,24 +59,26 @@ Check: from SRV01 `ssh admin@<ip>`.
 > **vEOS note:** enable SSH **before** you try to automate, and
 > `write memory` (or `copy running-config startup-config`) after every
 > change — `auto_provision.py` does not trust unsaved state.
-> Management addressing for the DC nodes: A2/B1 confirm whether it is a
-> `Vlan99` SVI, a management loopback advertised by OSPF, or `Management1`.
+> Management addressing is on **Loopback0** for the core switches, edge, DC
+> nodes and branch routers per A1's plan (switches on Vlan99) — make sure
+> `management ssh` answers on Loopback0 before running automation.
 
 ---
 
-## Management addressing (from the Dec 22 configs; verify against live lab)
+## Management addressing (A1's IP plan — routing devices on Loopback0, switches on VLAN 99)
 
 | Device / range | Address | Notes |
 |---|---|---|
-| HCMC-CORE-SW01/02 | `10.10.99.2` / `.3` | Vlan99 SVI; VRRP VIP `10.10.99.1` |
+| HCMC-CORE-SW01/02 | `10.10.255.1` / `.2` (**Lo0**) | Vlan99 SVI `.2`/`.3`; VRRP VIP `10.10.99.1` |
 | HCMC-ACC-SW01/02 | `10.10.99.103` / `.104` | Vlan99 SVI |
-| HCMC-EDGE-RTR01 | `10.10.255.5` **proposed** | no Vlan99 SVI in config — Loopback0 |
-| HCMC-DC-* (4) | `10.10.255.6`–`.9` **proposed** | no mgmt interface in DC configs yet |
+| HCMC-EDGE-RTR01 | `10.10.255.5` (**Lo0**) | WAN `198.51.100.1`/`192.0.2.1`; DMZ `10.10.70.1` |
+| HCMC-DC-SPINE01/02 | `10.10.255.6` / `.7` (**Lo0**) | — |
+| HCMC-DC-LEAF01/02 | `10.10.255.8` / `.9` (**Lo0**) | — |
 | HCMC-SRV01 | `10.10.99.10` | automation / DHCP / DNS / NTP |
-| HCMC-ZTNA-GW01 | `10.10.70.2` (DMZ 70) | public `203.0.113.5` via static NAT |
-| HANOI-RND-RTR01 | `10.20.99.1` | Gi0/2.99 |
+| HCMC-ZTNA-GW01 | `10.10.70.11` (DMZ `/28`) | public `203.0.113.2` via static NAT (plan) |
+| HANOI-RND-RTR01 | `10.20.255.12` (**Lo0**) | VLAN 99 SVI `.1` also exists |
 | HANOI-RND-SW01/02 | `10.20.99.113` / `.114` | Vlan99 SVI |
-| DANANG-LOG-RTR01 | `10.30.99.1` | Gi0/2.99 |
+| DANANG-LOG-RTR01 | `10.30.255.15` (**Lo0**) | VLAN 99 SVI `.1` also exists |
 | DANANG-LOG-SW01 | `10.30.99.116` | Vlan99 SVI |
 
 Both lists live in `inventory.yaml` and `hosts.ini` — if the plan changes,

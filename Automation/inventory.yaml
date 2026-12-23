@@ -1,17 +1,20 @@
 # TVI lab inventory - consumed by auto_provision.py
 #
-# Management addressing is taken from the committed device configs (Dec 22):
-#   HQ core switches   Vlan99 SVI 10.10.99.2 / .3        (CORE-SW01/02)
-#   HQ access + SRV    Vlan99     10.10.99.103 / .104    (ACC-SW01/02), SRV01 .10
-#   Hanoi router       Gi0/2.99   10.20.99.1
-#   Hanoi access       Vlan99     10.20.99.113 / .114
-#   Da Nang router     Gi0/2.99   10.30.99.1
-#   Da Nang access     Vlan99     10.30.99.116
+# Management addresses follow A1's TVI IP Plan (Report/design/TVI_IP_Plan.xlsx,
+# sheet "Thiết bị"): routing devices are managed on Loopback0, Layer 2
+# switches on their VLAN 99 SVI.
 #
-# TWO GROUPS ARE PROPOSED, NOT CONFIRMED - fix them the moment someone checks:
-#   HCMC-EDGE-RTR01  -> 10.10.255.5 (Loopback0; config has no Vlan99 SVI)
-#   HCMC-DC-*        -> 10.10.255.6-.9 (Loopback0; DC configs have no mgmt
-#                        interface yet - B1 to add/confirm SSH on Loopback0)
+#   Core switches    Lo0  10.10.255.1 / .2
+#   Edge router      Lo0  10.10.255.5
+#   DC spine/leaves  Lo0  10.10.255.6 - .9
+#   HQ access SW     Vlan99 10.10.99.103 / .104
+#   Hanoi router     Lo0  10.20.255.12
+#   Hanoi access SW  Vlan99 10.20.99.113 / .114
+#   Da Nang router   Lo0  10.30.255.15
+#   Da Nang access   Vlan99 10.30.99.116
+#
+# Still to confirm on the live lab: that SSH answers on these Loopback0
+# addresses for the edge, cores and DC nodes (see STATUS.md).
 #
 # The ISP routers are provider infrastructure and are deliberately NOT here.
 # device_type is the Netmiko driver: cisco_ios (vIOS/vIOS-L2), arista_eos (vEOS).
@@ -21,21 +24,21 @@ devices:
   - hostname: HCMC-CORE-SW01
     site: hq
     role: core
-    ip: 10.10.99.2
+    ip: 10.10.255.1
     device_type: arista_eos
     port: 22
 
   - hostname: HCMC-CORE-SW02
     site: hq
     role: core
-    ip: 10.10.99.3
+    ip: 10.10.255.2
     device_type: arista_eos
     port: 22
 
   - hostname: HCMC-EDGE-RTR01
     site: hq
     role: edge
-    ip: 10.10.255.5          # PROPOSED (Loopback0) - confirm SSH reachability
+    ip: 10.10.255.5
     device_type: cisco_ios
     port: 22
 
@@ -56,28 +59,28 @@ devices:
   - hostname: HCMC-DC-SPINE01
     site: hq
     role: dc-spine
-    ip: 10.10.255.6          # PROPOSED (Loopback0) - B1 confirm
+    ip: 10.10.255.6
     device_type: arista_eos
     port: 22
 
   - hostname: HCMC-DC-SPINE02
     site: hq
     role: dc-spine
-    ip: 10.10.255.7          # PROPOSED (Loopback0) - B1 confirm
+    ip: 10.10.255.7
     device_type: arista_eos
     port: 22
 
   - hostname: HCMC-DC-LEAF01
     site: hq
     role: dc-leaf
-    ip: 10.10.255.8          # PROPOSED (Loopback0) - B1 confirm
+    ip: 10.10.255.8
     device_type: arista_eos
     port: 22
 
   - hostname: HCMC-DC-LEAF02
     site: hq
     role: dc-leaf
-    ip: 10.10.255.9          # PROPOSED (Loopback0) - B1 confirm
+    ip: 10.10.255.9
     device_type: arista_eos
     port: 22
 
@@ -85,7 +88,7 @@ devices:
   - hostname: HANOI-RND-RTR01
     site: hanoi
     role: edge
-    ip: 10.20.99.1
+    ip: 10.20.255.12
     device_type: cisco_ios
     port: 22
 
@@ -107,7 +110,7 @@ devices:
   - hostname: DANANG-LOG-RTR01
     site: danang
     role: edge
-    ip: 10.30.99.1
+    ip: 10.30.255.15
     device_type: cisco_ios
     port: 22
 
@@ -120,4 +123,4 @@ devices:
 
 # Not in automation scope (server hosts):
 #   HCMC-SRV01      10.10.99.10   DHCP, DNS, NTP, Netmiko control node
-#   HCMC-ZTNA-GW01  10.10.70.2    DMZ VLAN 70 (public 203.0.113.5 via static NAT)
+#   HCMC-ZTNA-GW01  10.10.70.11   DMZ 10.10.70.0/28 (public 203.0.113.2 via static NAT)

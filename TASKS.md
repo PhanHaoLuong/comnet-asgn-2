@@ -235,9 +235,9 @@ Zone model (write it as a table in Ch.5):
 - ACLs are stateful where possible (zone-based firewall on the edge) and stateless on SVIs.
 - Hardening: SSHv2 only, Telnet/HTTP off, SNMPv3 or disabled, `login block-for`,
   `exec-timeout`, banner, `no ip source-route`.
-- **ZTNA:** WireGuard on HCMC-ZTNA-GW01 (single NIC ens3 = 10.10.70.2/28, DMZ VLAN 70,
-  edge Gi0/4 10.10.70.1/28), published to the internet as **203.0.113.5:51820** by the
-  edge's static NAT (`ip nat inside source static 10.10.70.2 203.0.113.5`, public /29
+- **ZTNA:** WireGuard on HCMC-ZTNA-GW01 (single NIC ens3 = 10.10.70.11/28, DMZ segment on
+  edge Gi0/4 10.10.70.0/28), published to the internet as **203.0.113.2:51820** by the
+  edge's static NAT (`ip nat inside source static 10.10.70.11 203.0.113.2`, public /29
   advertised by BGP; `ACL_WAN_IN` permits UDP 51820). One peer per role (`exec`, `rnd`,
   `contractor`), server-side `AllowedIPs` = tunnel IP/32 per peer, iptables FORWARD
   allow-list per role then `-i wg0 -j DROP`, MASQUERADE out ens3. Client is node 19

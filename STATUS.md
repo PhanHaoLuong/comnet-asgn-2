@@ -138,3 +138,36 @@ Nothing from A1 is committed. Files referenced as `TVI IP Plan.xlsx` are not in 
 - `Automation/SSH_BASELINE.md` — mgmt table replaced with actual addresses.
 - `TASKS.md` — T2.8 ZTNA paragraph aligned with the real design.
 - `Report/evidence/INDEX.md` — mapping of the 8 bundled captures to slots + status.
+
+---
+
+## 7. Update — A1 design pack received (Dec 23)
+
+A1's plan (`TVI_IP_Plan.xlsx`, `TVI_topology_diagrams.drawio`) is now committed
+under `Report/design/` and is the **canonical design**. The live lab's iBGP
+(`10.255.0.130/.134`) and IKEv2 endpoints (`203.0.113.3/.10/.18`) match it, so
+B2's committed configs on `main` are the side to re-export.
+
+### Aligned in this update (C)
+
+- `Automation/inventory.yaml`, `hosts.ini`, `SSH_BASELINE.md` — management addresses per
+  A1's device sheet: routing devices on **Loopback0** (`10.10.255.1/.2/.5/.6-.9`,
+  `10.20.255.12`, `10.30.255.15`), access switches on **VLAN 99** (`.103/.104`, `.113/.114`,
+  `.116`), SRV01 `.10`, ZTNA-GW `10.10.70.11`.
+- `ztna/` — WireGuard client subnet is now A1's `10.10.200.0/24` (peers `.2/.3/.4`), tunnel
+  gateway `10.10.200.1`; public endpoint `203.0.113.2:51820`, gateway DMZ address
+  `10.10.70.11/28`. **Still depends on B2 changing the edge static NAT** from the old
+  `10.10.70.2 <-> 203.0.113.5` to `10.10.70.11 <-> 203.0.113.2` (see `ztna/README.md`).
+- `Report/REPORT.md` — Ch.2 and Ch.3 drafted from A1's plan (Tables 3.1, 3.1b, 3.2, 3.3).
+
+### Still open from A1 (so the report can be final)
+
+| Item | Needed |
+|---|---|
+| Export figures | `Report/figures/fig2_1_logical.png`, `fig2_2_physical.png`, `fig2_3_flows.png` (2×) |
+| Plan 2030 IoT row | Forecast (25,000 @ ×2.5?) + expansion claim `10.30.64.0/18` → `10.30.64.0/17` |
+| DHCP pool ranges | HQ_STAFF, GUEST, RND, LOGISTICS, IOT blank; EXEC starts `.11` but live leases start `.100` — fix convention |
+| Master IPv4 table | Add VLAN 90 (`10.255.0.16/30`) and 999 (blackhole) rows |
+| IPv6 | Add a `/64` for the WireGuard segment; state host interface-ID rule (SLAAC vs DHCPv6) |
+| Inventory | Add REMOTE-WORKER01 (lab node 19); mark L2-switch/host loopbacks as not configured |
+| Deltas to confirm | Tu3 Hanoi↔DaNang tunnel is in plan/Fig 2.1 but built nowhere — build or remove; ZTNA/PAT addresses; access switch loopbacks are not configured |
