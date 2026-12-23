@@ -443,43 +443,113 @@ inventory.yaml ─► SSH connect ─► capture pre-state ─► compute diff �
 
 # 6. Testing, Verification & Failover
 
-**Weight 15% · Owner: C · Target: 5 pages**
+> **DRAFT v1 (C).** The method, matrices and procedures are written. Every `[observed]` cell is filled from a capture named beside it — a test with no capture is not a pass, and a failed test stays in the table.
 
-> **Purpose:** evidence, not assertion. Every claim gets a command output. Criterion 6
-> explicitly docks for "it works" without proof, and the instructor cross-checks this
-> chapter against the live demo.
+### 6.1 Test method
 
-### 6.1 Test Methodology
+Tests run in five stages, from cheapest to most disruptive:
 
-- Test matrix: what was tested, from where, expected vs. observed.
+1. **Protocol state** — interfaces, LAGs, STP, VRRP, OSPF, BGP, IPsec, EVPN.
+2. **Reachability** — the connectivity matrix (§6.3) with ping and traceroute from named source ports.
+3. **Fault injection** — shut a link, a gateway, an ISP or a tunnel; measure what users see.
+4. **Policy** — deliberately attempt the flows the zones are supposed to deny.
+5. **Automation** — normal run, second run, and a run with one dead device.
 
-> **[TABLE 6.1]** Test ID | Objective | Command | Expected | Observed | Pass.
+Rules applied throughout: the expected result is written down before the test; every test
+names its source device and interface; the final capture is taken with **all lab nodes powered**
+(an earlier shot had Da Nang off, which makes Tunnel2 and its iBGP session look dead — not a
+valid result); failures are logged and re-run, never deleted.
 
-### 6.2 Connectivity Matrix
+**Measuring failover.** A continuous ping (1 packet per second) runs from a host on the
+affected VLAN to a destination across the failure point. We record the number of lost
+packets and the time until replies resume. The lab target is under 10 seconds; the assignment
+ceiling is 3 minutes.
 
-> **[TABLE 6.2]** Source site/VLAN × destination site/VLAN, with pass/fail per cell.
+### 6.2 Test matrix
 
-### 6.3 Routing Verification
+**Table 6.1 — Test plan, expected results and evidence.**
 
-> **[EVIDENCE 6.1]** `show ip route` on each site edge.
-> **[EVIDENCE 6.2]** End-to-end `traceroute` HQ → Hanoi and HQ → Da Nang.
+| ID | Objective | Command or action | Expected | Evidence | Result |
+|---|---|---|---|---|---|
+| T01 | MSTP root placement | `show spanning-tree mst configuration` + `show spanning-tree root` on both cores and ACC-SW01 | SW01 root for instance 1 (VLAN 10/40/60?/90/99), SW02 root for instance 2 (VLAN 50/60/100) as designed | E4.1 | [observed] |
+| T02 | LACP bundles | `show port-channel dense` (EOS) / `show etherchannel summary` (IOS) | Po10, Po11, Po12 `U` with all members bundled | E4.2 | [observed] |
+| T03 | VRRP mastership | `show vrrp brief` on CORE-SW01/02 | SW01 master for VLAN 10/40/99, SW02 master for VLAN 60 | E4.3 | [observed] |
+| T04 | Branch DHCP relay | renew a branch client; `show ip dhcp snooping binding`; lease file on SRV01 | leases in VLAN 20, 30, 50 issued by 10.10.99.10 through `ip helper-address` | E4.4 | [observed] |
+| T05 | OSPF adjacencies | `show ip ospf neighbor` on both cores, edge and branch routers | Full: core↔core over Vlan90, edge↔both cores, edge↔Hanoi (Tu1), edge↔DaNang (Tu2) | E4.5 | [observed] |
+| T06 | Preferred path | `show ip route ospf` on CORE-SW01 | primary path cost 10; backup path through edge present at higher cost | E4.6 | [observed] |
+| T07 | Dual-ISP eBGP | `show ip bgp summary` on edge and branch routers | both ISP sessions Established; best path via ISP-A (local-pref 200) | E4.7 | [observed] |
+| T08 | IPsec overlay | `show crypto ikev2 sa`, `show crypto ipsec sa`, `show bgp summary` | IKEv2 READY and IPsec ACTIVE for Tu1 and Tu2; encaps/decaps counters increase; iBGP Established | E4.8 | [observed] |
+| T09 | EVPN-VXLAN data plane | `show bgp evpn summary`; `show vxlan vtep`; `show vxlan address-table`; ping host A→B across leaves | 4 EVPN sessions Established; remote VTEP and MAC present; ping succeeds | E4.10 | [observed] |
+| T10 | Zone policy | ping guest→corporate; ping guest→8.8.8.8; `show ip access-list` | guest→corporate fails, guest→internet works, deny counters increment | E5.1, E5.2 | [observed] |
+| T11 | Layer 2 hardening | connect a second MAC on a test port; `show port-security`, `show ip dhcp snooping`, `show ip arp inspection` | restrict violation logged, port still up; snooping/DAI active on user VLANs; 0 drops in normal state | E5.3 | [observed] |
+| T12 | ZTNA least privilege | `verify.sh` on REMOTE-WORKER01; `wg show` | 8 PASS / 0 FAIL; handshake and transfer counters per role | E5.4 | [observed] |
+| T13 | QoS | voice-like UDP stream + bulk load; `show policy-map interface` | EF in priority queue; voice loss/jitter unchanged against the no-QoS run; bulk shares remaining bandwidth | E5.5 | [observed] |
+| T14 | Automation — clean run | `python auto_provision.py` | 14/14 devices succeed; missing VLANs/baseline applied; timestamped backups; exit 0 | E5.6, E5.8 | [observed] |
+| T15 | Automation — second run | same command again | every device logs `no changes needed`; no config commands sent; exit 0 | E5.6 | [observed] |
+| T16 | Automation — error path | run with one device unreachable (off, or wrong address) | `ERROR` logged for that device, other devices still processed, summary `1 failed`, exit 1 | E5.7 | [observed] |
+| T17 | Management hardening | `show ip ssh`; SSH from a non-permitted subnet; `show running-config` | SSHv2 only; Telnet and HTTP off; non-permitted SSH rejected and logged | Shot5/Shot6 | [observed] |
+| T18 | End-to-end reachability | ping/traceroute over the full matrix (§6.3) | every "allow" cell ✓, every "deny" cell unreachable | E6.1, E6.2 | [observed] |
 
-### 6.4 Failover Scenarios
+### 6.3 Connectivity matrix
 
-For each: what was broken, what should happen, what was observed, how long it took.
+**Table 6.2 — Expected reachability from source zone to destination.** `✓` = allowed, `✗` = blocked, `✓*` = only the IoT application servers (a defined subset of VLAN 30), `—` = not applicable. Derived from the zone model in §5.1; every cell is exercised in T18 and a cell that does not match the policy is a defect to fix before the report is final.
 
-1. **HQ core link down** — LACP member failure, no traffic loss.
-2. **VRRP master down** — backup takes over, preemption behaviour.
-3. **ISP-A down** — PBR/IP SLA re-routes via ISP-B.
-4. **IPsec tunnel down** — traffic falls back to HQ transit.
+| Source ↓ / Dest → | EXEC 10 | STAFF 60 | GUEST 40 | DC 100 | RND 20 | LOG 30 | IOT 50 | Internet | DNS/NTP | Mgmt |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **EXEC 10** | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✗ |
+| **STAFF 60** | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✗ |
+| **GUEST 40** | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ |
+| **DC 100** | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✗ |
+| **RND 20 (Hanoi)** | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✗ |
+| **LOG 30 (Da Nang)** | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✗ |
+| **IOT 50 (Da Nang)** | ✗ | ✗ | ✗ | ✗ | ✗ | ✓* | ✓ | ✗ | ✓ | ✗ |
+| **Internet** | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ |
+| **Management (SRV01 only)** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| **ZTNA `exec`** | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ |
+| **ZTNA `rnd`** | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ |
+| **ZTNA `contractor`** | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ |
 
-> **[EVIDENCE 6.3–6.6]** One capture pair per scenario: `shutdown` + recovered state,
-> with timestamps visible to prove convergence time.
+Notes: "Internet" inbound reaches only the site's public `/29` and the allowed edge services (IPsec, GRE, BGP, WireGuard, ICMP); all RFC 1918 inbound is denied at ACL_WAN_IN. Guest DNS is resolved on the public internet (guests get no internal resolver). Management reachability is denied from every user/IoT/guest VLAN and permitted only from `10.10.99.10` (SRV01) and the ZTNA gateway.
 
-### 6.5 Known Limitations
+### 6.4 Routing verification
 
-- What is simulated vs. production (throughput, WLC, SASE, fabric scale).
-- Being explicit here is graded positively; hiding it is graded as a mismatch.
+- **E6.1** — `show ip route` (and `show ipv6 route`) on `HCMC-EDGE-RTR01`, `HANOI-RND-RTR01`, `DANANG-LOG-RTR01`. Expect: each site's own prefixes as connected/OSPF; the other sites' `/16` summaries via OSPF; a default via ISP-A preferred (`local-pref 200`) and ISP-B as backup.
+- **E6.2** — end-to-end traceroutes from `HCMC-SRV01` to a Hanoi VLAN 20 host and a Da Nang VLAN 30 host: expected hop sequence HQ host → core → edge → `Tunnel1`/`Tunnel2` → branch router; and from a branch host to `8.8.8.8`: expected to leave through its **local** ISP after PAT, never through HQ.
+- Forwarding checks: `show ip cef` for a branch prefix and `show ip interface` counters at each hop, confirming expected next-hop.
+
+> **[EVIDENCE 6.1]** `show ip route` + `show bgp` on the three edge routers.
+> **[EVIDENCE 6.2]** End-to-end traceroutes HQ→Hanoi, HQ→Da Nang and branch→internet.
+
+### 6.5 Failover scenarios
+
+Each scenario: command → what the user should see → how it is measured → what was actually observed.
+
+| # | Failure | How it is injected | What should happen | Evidence |
+|---|---|---|---|---|
+| **F1** | One HQ core uplink member fails | `interface Ethernet1` → `shutdown` on `HCMC-CORE-SW01` | LACP bundle Po10 stays up on its remaining member; no user traffic loss | E6.3 |
+| **F2** | Whole inter-core bundle fails | `interface Port-Channel10` → `shutdown` on `HCMC-CORE-SW01` | Vlan90 OSPF adjacency drops; OSPF re-routes between the cores through the edge (backup cost); ping recovers; STP unblocks where needed | E6.3 |
+| **F3** | VRRP master fails | `interface Vlan10` → `shutdown` on `HCMC-CORE-SW01` | `HCMC-CORE-SW02` becomes VRRP master for VLAN 10 within the master-down interval (~3 s); pings resume; `no shutdown` lets SW01 preempt back | E6.4 |
+| **F4** | ISP-A fails | `interface GigabitEthernet0/0` → `shutdown` on `HCMC-EDGE-RTR01` | eBGP session to AS 65100 drops immediately (interface down); best path moves to ISP-B through local-preference 100; traceroute to 8.8.8.8 now shows `192.0.2.2`; restore brings ISP-A back | E4.9, E6.5 |
+| **F5** | IPsec tunnel to Hanoi fails | `interface Tunnel1` → `shutdown` on `HCMC-EDGE-RTR01` | OSPF area 1 and iBGP over the tunnel drop; traffic to 10.20.0.0/16 should move to the alternate path via Da Nang **if the direct Hanoi↔Da Nang tunnel (Tu3) is built**; otherwise Hanoi is isolated from HQ and this is reported as a limitation | E6.6 |
+
+Measurement for F2–F5: continuous ping (1/s) from a host in the affected VLAN; record packets lost and seconds to recovery. Restoration is verified with `show ip ospf neighbor`, `show ip bgp summary`, `show crypto ikev2 sa`, `show vrrp brief`.
+
+> **[EVIDENCE 6.3–6.6]** One capture pair per scenario: the `shutdown` command output plus the recovered state, with timestamps visible to prove convergence time.
+
+**Observed results:** `[observed — fill from the captures; if a scenario cannot be run as written, record the deviation here rather than omitting the row]`.
+
+### 6.6 Known limitations
+
+- **Throughput is a design target, not a measurement.** 10/40 Gbps and 99.99% availability are production goals; the virtual lab proves link roles, redundancy and convergence, not line-rate performance.
+- **Wireless is not built.** Wi-Fi 6 APs and WLC/CAPWAP are described in the design only; no wireless node exists in the lab.
+- **ZTNA/SASE is a proof of principle.** WireGuard + per-role policy demonstrates identity-bound least privilege; no IdP, MFA, device posture or CASB exists in the lab.
+- **Data-centre border is single-homed.** Both campus links terminate on `HCMC-DC-LEAF01`; if that leaf fails the DC is unreachable even though the spines and the second leaf are healthy.
+- **EVPN flooding uses ingress replication.** A flood VTEP list replaces multicast; appropriate at lab scale (two leaves), not representative of a large fabric.
+- **Single service host.** DHCP, DNS and NTP are centralised on `HCMC-SRV01` (as the spec requires); the server is a single point of failure — existing leases survive an outage but new ones do not.
+- **Branch devices are single.** Redundancy at branches is in the WAN paths (two ISPs, IPsec overlay), not in the router hardware.
+- **SD-WAN is BGP-based.** Path selection is eBGP local-preference with the second ISP as backup; there is no per-application policy engine or IP SLA/PBR tracker (unless added — see `STATUS.md`).
+- **IPv6 is dual-stack but services are IPv4-centric.** OSPFv3 and IPv6 are configured on routed links and gateways; DHCP/DNS/ACL policy is documented and enforced for IPv4 only.
+- **Automation is sequential.** One device at a time, no transactional rollback; timestamped backups are the rollback path.
 
 ---
 
@@ -494,7 +564,73 @@ For each: what was broken, what should happen, what was observed, how long it to
 
 ## Appendix A — Device Inventory and Interface Map
 
-> Every device: hostname | model/image | mgmt IP | interfaces | connected to | subnet.
+> Source: A1's `Report/design/TVI_IP_Plan.xlsx` (sheets *Thiết bị*, *Link Layer 3*, *Link Layer 2*), translated. Use this as the reference for the running-config check.
+>
+> **Missing from A1's device sheet:** `REMOTE-WORKER01` (the ZTNA test client, node 19 in the lab, Ubuntu, on an ISP test segment). Add it to the inventory in the next plan revision.
+
+### A.1 Devices
+
+| # | Hostname | Site | Image | Loopback0 IPv4 | Management IP | Loopback0 IPv6 | Note |
+|---|---|---|---|---|---|---|---|
+| 1 | HCMC-CORE-SW01 | HQ | vEOS | 10.10.255.1/32 | 10.10.255.1 | 2001:db8:10:255::1/128 | managed on Loopback0 |
+| 2 | HCMC-CORE-SW02 | HQ | vEOS | 10.10.255.2/32 | 10.10.255.2 | 2001:db8:10:255::2/128 | managed on Loopback0 |
+| 3 | HCMC-ACC-SW01 | HQ | vIOS-L2 | 10.10.255.3/32 | 10.10.99.103 | 2001:db8:10:255::3/128 | managed on VLAN 99; last octet = 100 + device no. |
+| 4 | HCMC-ACC-SW02 | HQ | vIOS-L2 | 10.10.255.4/32 | 10.10.99.104 | 2001:db8:10:255::4/128 | managed on VLAN 99; last octet = 100 + device no. |
+| 5 | HCMC-EDGE-RTR01 | HQ | vIOS | 10.10.255.5/32 | 10.10.255.5 | 2001:db8:10:255::5/128 | managed on Loopback0 |
+| 6 | HCMC-DC-SPINE01 | HQ | vEOS | 10.10.255.6/32 | 10.10.255.6 | 2001:db8:10:255::6/128 | managed on Loopback0 |
+| 7 | HCMC-DC-SPINE02 | HQ | vEOS | 10.10.255.7/32 | 10.10.255.7 | 2001:db8:10:255::7/128 | managed on Loopback0 |
+| 8 | HCMC-DC-LEAF01 | HQ | vEOS | 10.10.255.8/32 | 10.10.255.8 | 2001:db8:10:255::8/128 | managed on Loopback0 |
+| 9 | HCMC-DC-LEAF02 | HQ | vEOS | 10.10.255.9/32 | 10.10.255.9 | 2001:db8:10:255::9/128 | managed on Loopback0 |
+| 10 | HCMC-SRV01 | HQ | Ubuntu | 10.10.255.10/32 | 10.10.99.10 | 2001:db8:10:255::10/128 | DHCP, DNS, NTP, automation controller; ip helper-address target |
+| 11 | HCMC-ZTNA-GW01 | HQ | Ubuntu | 10.10.255.11/32 | 10.10.70.11 | 2001:db8:10:255::11/128 | in DMZ; static NAT to 203.0.113.2 |
+| 12 | HANOI-RND-RTR01 | Hanoi | vIOS | 10.20.255.12/32 | 10.20.255.12 | 2001:db8:20:255::12/128 | managed on Loopback0 |
+| 13 | HANOI-RND-SW01 | Hanoi | vIOS-L2 | 10.20.255.13/32 | 10.20.99.113 | 2001:db8:20:255::13/128 | managed on VLAN 99; last octet = 100 + device no. |
+| 14 | HANOI-RND-SW02 | Hanoi | vIOS-L2 | 10.20.255.14/32 | 10.20.99.114 | 2001:db8:20:255::14/128 | managed on VLAN 99; last octet = 100 + device no. |
+| 15 | DANANG-LOG-RTR01 | Da Nang | vIOS | 10.30.255.15/32 | 10.30.255.15 | 2001:db8:30:255::15/128 | managed on Loopback0 |
+| 16 | DANANG-LOG-SW01 | Da Nang | vIOS-L2 | 10.30.255.16/32 | 10.30.99.116 | 2001:db8:30:255::16/128 | managed on VLAN 99; last octet = 100 + device no. |
+| 17 | ISP-A-RTR01 | ISP | vIOS | 198.51.100.17/32 | 198.51.100.17 | 2001:db8:a1:255::17/128 | Loopback8 8.8.8.8/32 simulates the internet |
+| 18 | ISP-B-RTR01 | ISP | vIOS | 192.0.2.18/32 | 192.0.2.18 | 2001:db8:b1:255::18/128 | Loopback8 8.8.8.8/32 simulates the internet |
+
+### A.2 Layer 3 links and tunnels
+
+| # | Endpoint A (port) | Endpoint B (port) | Type | Link subnet | A address | B address | IPv6 /127 | Note |
+|---|---|---|---|---|---|---|---|---|
+| 1 | HCMC-CORE-SW01 Et7 | HCMC-EDGE-RTR01 Gi0/2 | HQ | 10.255.0.0/30 | 10.255.0.1 | 10.255.0.2 | 2001:db8:255:1::/127 |  |
+| 2 | HCMC-CORE-SW02 Et7 | HCMC-EDGE-RTR01 Gi0/3 | HQ | 10.255.0.4/30 | 10.255.0.5 | 10.255.0.6 | 2001:db8:255:2::/127 |  |
+| 3 | HCMC-CORE-SW01 Et8 | HCMC-DC-LEAF01 Et3 | HQ | 10.255.0.8/30 | 10.255.0.9 | 10.255.0.10 | 2001:db8:255:3::/127 | DC-to-campus handoff |
+| 4 | HCMC-CORE-SW02 Et8 | HCMC-DC-LEAF01 Et4 | HQ | 10.255.0.12/30 | 10.255.0.13 | 10.255.0.14 | 2001:db8:255:4::/127 | DC-to-campus handoff |
+| 5 | HCMC-CORE-SW01 Vlan90 | HCMC-CORE-SW02 Vlan90 | HQ | 10.255.0.16/30 | 10.255.0.17 | 10.255.0.18 | 2001:db8:255:5::/127 | OSPF between the two cores, over VLAN 90 on bundle Po10 |
+| 6 | HCMC-DC-SPINE01 Et1 | HCMC-DC-LEAF01 Et1 | DC | 10.255.0.20/30 | 10.255.0.21 | 10.255.0.22 | 2001:db8:255:6::/127 |  |
+| 7 | HCMC-DC-SPINE01 Et2 | HCMC-DC-LEAF02 Et1 | DC | 10.255.0.24/30 | 10.255.0.25 | 10.255.0.26 | 2001:db8:255:7::/127 |  |
+| 8 | HCMC-DC-SPINE02 Et1 | HCMC-DC-LEAF01 Et2 | DC | 10.255.0.28/30 | 10.255.0.29 | 10.255.0.30 | 2001:db8:255:8::/127 |  |
+| 9 | HCMC-DC-SPINE02 Et2 | HCMC-DC-LEAF02 Et2 | DC | 10.255.0.32/30 | 10.255.0.33 | 10.255.0.34 | 2001:db8:255:9::/127 |  |
+| 10 | HCMC-EDGE-RTR01 Gi0/0 | ISP-A-RTR01 Gi0/0 | WAN | 198.51.100.0/30 | 198.51.100.1 | 198.51.100.2 | 2001:db8:a1:1::/127 | eBGP 65000-65100 |
+| 11 | HCMC-EDGE-RTR01 Gi0/1 | ISP-B-RTR01 Gi0/0 | WAN | 192.0.2.0/30 | 192.0.2.1 | 192.0.2.2 | 2001:db8:b1:1::/127 | eBGP 65000-65200 |
+| 12 | HANOI-RND-RTR01 Gi0/0 | ISP-A-RTR01 Gi0/1 | WAN | 198.51.100.4/30 | 198.51.100.5 | 198.51.100.6 | 2001:db8:a1:2::/127 | eBGP 65000-65100 |
+| 13 | HANOI-RND-RTR01 Gi0/1 | ISP-B-RTR01 Gi0/1 | WAN | 192.0.2.4/30 | 192.0.2.5 | 192.0.2.6 | 2001:db8:b1:2::/127 | eBGP 65000-65200 |
+| 14 | DANANG-LOG-RTR01 Gi0/0 | ISP-A-RTR01 Gi0/2 | WAN | 198.51.100.8/30 | 198.51.100.9 | 198.51.100.10 | 2001:db8:a1:3::/127 | eBGP 65000-65100 |
+| 15 | DANANG-LOG-RTR01 Gi0/1 | ISP-B-RTR01 Gi0/2 | WAN | 192.0.2.8/30 | 192.0.2.9 | 192.0.2.10 | 2001:db8:b1:3::/127 | eBGP 65000-65200 |
+| 16 | ISP-A-RTR01 Gi0/3 | ISP-B-RTR01 Gi0/3 | WAN | 198.51.100.252/30 | 198.51.100.253 | 198.51.100.254 | 2001:db8:a1:ff::/127 | eBGP 65100-65200 (simulated internet) |
+| 17 | HCMC-EDGE-RTR01 Tu1 | HANOI-RND-RTR01 Tu1 | IPsec | 10.255.0.128/30 | 10.255.0.129 | 10.255.0.130 | 2001:db8:255:17::/127 | iBGP 65000 |
+| 18 | HCMC-EDGE-RTR01 Tu2 | DANANG-LOG-RTR01 Tu1 | IPsec | 10.255.0.132/30 | 10.255.0.133 | 10.255.0.134 | 2001:db8:255:18::/127 | iBGP 65000 |
+| 19 | HANOI-RND-RTR01 Tu2 | DANANG-LOG-RTR01 Tu2 | IPsec | 10.255.0.136/30 | 10.255.0.137 | 10.255.0.138 | 2001:db8:255:19::/127 | iBGP 65000, direct path not via HQ |
+
+### A.3 Layer 2 links
+
+| Endpoint A (port) | Endpoint B (port) | Type | VLANs carried |
+|---|---|---|---|
+| HCMC-CORE-SW01 Et1-2 | HCMC-CORE-SW02 Et1-2 | LACP Po10 | 10, 40, 60, 90, 99 |
+| HCMC-CORE-SW01 Et3-4 | HCMC-ACC-SW01 Gi0/0-1 | LACP Po11 - Po1 | 10, 40, 60, 99 |
+| HCMC-CORE-SW01 Et5-6 | HCMC-ACC-SW02 Gi0/0-1 | LACP Po12 - Po1 | 10, 40, 60, 99 |
+| HCMC-CORE-SW02 Et3-4 | HCMC-ACC-SW01 Gi0/2-3 | LACP Po11 - Po2 | 10, 40, 60, 99 |
+| HCMC-CORE-SW02 Et5-6 | HCMC-ACC-SW02 Gi0/2-3 | LACP Po12 - Po2 | 10, 40, 60, 99 |
+| HCMC-ACC-SW01 Gi1/0 | HCMC-SRV01 eth0 | Access | 99.0 |
+| HANOI-RND-RTR01 Gi0/2 | HANOI-RND-SW01 Gi0/0 | Trunk | 20, 99 |
+| HANOI-RND-SW01 Gi0/1-2 | HANOI-RND-SW02 Gi0/1-2 | LACP Po1 - Po1 | 20, 99 |
+| DANANG-LOG-RTR01 Gi0/2 | DANANG-LOG-SW01 Gi0/0 | Trunk | 30, 50, 99 |
+| HCMC-EDGE-RTR01 Gi0/4 | HCMC-ZTNA-GW01 eth0 | Routed DMZ port | — |
+
+> **Note on loopbacks for L2 switches and hosts:** the plan assigns Loopback0 `/32`s to `HCMC-ACC-SW01/02`, `HANOI-RND-SW01/02`, `DANANG-LOG-SW01`, `HCMC-SRV01` and `HCMC-ZTNA-GW01`. Layer 2 switches and Linux hosts in the lab do not have these loopbacks configured; those columns are an addressing convention, not a live interface.
 
 ## Appendix B — Configuration Excerpts
 

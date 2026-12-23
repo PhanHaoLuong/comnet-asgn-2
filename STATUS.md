@@ -171,3 +171,9 @@ B2's committed configs on `main` are the side to re-export.
 | IPv6 | Add a `/64` for the WireGuard segment; state host interface-ID rule (SLAAC vs DHCPv6) |
 | Inventory | Add REMOTE-WORKER01 (lab node 19); mark L2-switch/host loopbacks as not configured |
 | Deltas to confirm | Tu3 Hanoi↔DaNang tunnel is in plan/Fig 2.1 but built nowhere — build or remove; ZTNA/PAT addresses; access switch loopbacks are not configured |
+
+**Also added (same session, no dependency on the lab):** `Report/REPORT.md` Ch.6 draft
+(test method, Table 6.1 18-test matrix, Table 6.2 connectivity matrix, routing verification,
+5 failover scenarios with injection commands); Appendix A (devices, L3 links, L2 links, from
+A1's plan); `Report/demo_run_sheet.md` (15-minute segment plan, pre-flight, fallbacks, Q&A).
+Saved under `Report/design/` — A1's xlsx and drawio (originals copied, not moved).
