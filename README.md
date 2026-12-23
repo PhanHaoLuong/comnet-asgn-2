@@ -21,7 +21,7 @@ from TVI's requirements, built in EVE-NG, and verified with evidence.
 | `ztna/` | WireGuard ZTNA proof-of-principle: roles, gateway setup script, verify script |
 | `EVPN_VXLAN_QoS/` | B1's EVPN-VXLAN candidate configs, static checker and QoS proposal |
 | `tools/` | `audit_configs.py` (offline config audit), `package.sh` (builds the submission zip) |
-| `BRIEF.md`, `PLAN.md`, `TASKS.md`, `STATUS.md` | Team brief, plan, technical breakdown, latest review |
+| `BRIEF.md`, `PLAN.md`, `TASKS.md`, `STATUS.md`, `HANDOFF.md` | Team brief, plan, technical breakdown, latest review, and the **close-out handoff to B2** |
 
 ## The lab at a glance
 

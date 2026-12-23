@@ -121,6 +121,7 @@ def audit_device(hostname: str, relpath: str, mgmt_ip: str, kind: str) -> tuple[
 
     # ---- platform / role-specific checks ------------------------------------
     if kind == "ios-access":
+        has_user_ports = bool(re.search(r"switchport access vlan (?!999)\d+", text))
         for needed, label in [
             ("spanning-tree mode mst", "MSTP mode"),
             ("spanning-tree mst configuration", "MSTP region"),
@@ -130,8 +131,10 @@ def audit_device(hostname: str, relpath: str, mgmt_ip: str, kind: str) -> tuple[
             ("vlan 999", "blackhole VLAN 999"),
         ]:
             if needed not in text:
+                if label in ("port-security",) and not has_user_ports:
+                    continue  # no user access port on this switch (all ports are VLAN 999 / shutdown)
                 warns.append(f"{label} not found")
-        if "bpduguard" not in text:
+        if has_user_ports and "bpduguard" not in text:
             warns.append("BPDU Guard not configured on any access port")
         if re.search(r"^ip http (secure-)?server", text, re.M):
             fails.append("ip http server still enabled (design: HTTP off; remove it)")

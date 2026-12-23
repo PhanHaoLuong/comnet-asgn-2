@@ -570,10 +570,13 @@ Measurement for F2–F5: continuous ping (1/s) from a host in the affected VLAN;
 
 # 7. Conclusion
 
-**Weight: part of Criterion 7 · Owner: C · Target: 0.5 page**
+> **DRAFT v1 (C).** Rewrite in the team's own words before submission (Criterion 7).
 
-- Restate the four bets from Ch.1 and confirm each was delivered and verified.
-- One paragraph on what the team would do next given another six weeks.
+TechViet Innovations needed a network that could carry three very different workloads — a 2,000-user headquarters with its data centre, a 1,500-engineer R&D campus with heavy east–west traffic, and a 10,000-device logistics hub that cannot tolerate delay — off a flat, manually operated hub-and-spoke design.
+
+The design responds with five concrete commitments, each carried through to configuration and a test in Chapter 6: redundant Layer 2/3 at every site (paired core switches, LACP bundles, MSTP, VRRP, multi-area OSPF); an EVPN-VXLAN data-centre fabric that decouples services from physical ports; a dual-ISP edge with eBGP preference and IPsec tunnels between sites; layered security from Layer 2 hardening to per-role remote access and default-deny zone policy; and idempotent automation with timestamped backups and logged failures. The limits of the lab — throughput, wireless, production SASE and the single data-centre border leaf — are stated in §6.6 rather than hidden; Chapter 3 shows that the addressing plan absorbs the 2030 growth target without leaving each site's `/16`.
+
+Given another six weeks, the next priorities would be: (1) a second data-centre border leaf so the DC handoff loses its single point of failure; (2) IP SLA-driven path selection (or a real SD-WAN controller) and application-aware policy, measured under load; (3) an HA pair for the central DHCP/DNS/NTP service plus RADIUS/TACACS+ authentication; (4) moving the automation into a CI pipeline with configuration validation and rollback; and (5) evaluating production SASE/ZTNA with an identity provider, device posture and per-application policy.
 
 ---
 
@@ -654,5 +657,7 @@ Measurement for F2–F5: continuous ping (1/s) from a host in the affected VLAN;
 
 ## Appendix C — Automation Code
 
-> `inventory.yaml`, `auto_provision.py`, `deploy_baseline.yml`, plus the README run instructions.
-> Link to the private GitHub repo here.
+The automation package is submitted in full under `Automation/` of the archive:
+`inventory.yaml`, `auto_provision.py`, `deploy_baseline.yml`, `hosts.ini`, `tests/`
+(15 tests: parsing/idempotency + mocked-device pipeline) and `README.md`.
+Repository: https://github.com/PhanHaoLuong/comnet-asgn-2

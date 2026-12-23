@@ -1,3 +1,5 @@
+> **Closing out the project? Start with `HANDOFF.md`** (state, remaining work, delegation, runbooks).
+
 # TVI Project — Status Review & Next Steps
 
 Review date: 2026-12-23. Reviewed `main` @ `7dfecfe` plus the two open branches.
