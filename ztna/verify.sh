@@ -8,7 +8,7 @@
 # For each role the script brings the tunnel up, checks one destination the role
 # SHOULD reach and one it MUST NOT reach, then tears the tunnel down.
 # Ping targets are the site gateway VIPs from TASKS.md (10.10.10.1 EXEC,
-# 10.20.20.1 RND) and DNS (10.10.99.10).
+# 10.20.16.1 RND) and DNS (10.10.99.10).
 set -u
 
 PASS=0
@@ -42,18 +42,18 @@ echo "== exec: corporate finance + DNS =="
 run_role exec \
   allow 10.10.10.1  "exec -> EXEC gateway" \
   allow 10.10.99.10 "exec -> DNS" \
-  deny  10.20.20.1  "exec -> RND gateway"
+  deny  10.20.16.1  "exec -> RND gateway"
 
 echo "== rnd: R&D subnet + DNS =="
 run_role rnd \
-  allow 10.20.20.1  "rnd -> RND gateway" \
+  allow 10.20.16.1  "rnd -> RND gateway" \
   deny  10.10.10.1  "rnd -> EXEC gateway"
 
 echo "== contractor: DNS only =="
 run_role contractor \
   allow 10.10.99.10 "contractor -> DNS" \
   deny  10.10.10.1  "contractor -> EXEC gateway" \
-  deny  10.20.20.1  "contractor -> RND gateway"
+  deny  10.20.16.1  "contractor -> RND gateway"
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"

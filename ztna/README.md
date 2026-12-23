@@ -13,27 +13,29 @@ three outcomes:
 
 | Role | Tunnel IP | May reach | Must NOT reach |
 |---|---|---|---|
-| `exec` | 10.250.0.2 | `10.10.10.0/23` (EXEC_FINANCE), DNS `10.10.99.10` | Hanoi R&D `10.20.20.0/21` |
-| `rnd` | 10.250.0.3 | `10.20.20.0/21` (RND_ENGINEERING), DNS | HQ finance `10.10.10.0/23` |
+| `exec` | 10.250.0.2 | `10.10.10.0/23` (EXEC_FINANCE), DNS `10.10.99.10` | Hanoi R&D `10.20.16.0/21` |
+| `rnd` | 10.250.0.3 | `10.20.16.0/21` (RND_ENGINEERING), DNS | HQ finance `10.10.10.0/23` |
 | `contractor` | 10.250.0.4 | DNS `10.10.99.10` only | both corporate subnets |
 
 ## Topology
 
 ```
-REMOTE-WORKER01 (Ubuntu, 203.0.113.6/29)
-        │  WireGuard UDP 51820
+REMOTE-WORKER01  (Ubuntu, node 19, on an ISP segment)
+        │  WireGuard UDP 51820 to 203.0.113.5
         ▼
-HCMC-ZTNA-GW01
-  ens4 = 203.0.113.5/29  (public /29, same internet segment as HCMC-EDGE-RTR01)
-  ens3 = 10.10.99.11/24  (management VLAN 99, inside)
-        │  routed + MASQUERADE on ens3
+HCMC-EDGE-RTR01  public /29 203.0.113.0/29 (advertised by eBGP; ACL_WAN_IN permits UDP 51820)
+        │  static NAT  203.0.113.5  <->  10.10.70.2
         ▼
-HQ core (10.10.99.1 VRRP) ──► corporate / branch subnets over OSPF
+HCMC-ZTNA-GW01   ens3 = 10.10.70.2/28, gw 10.10.70.1   (DMZ VLAN 70, edge Gi0/4)
+        │  decrypt -> per-role FORWARD policy -> MASQUERADE to 10.10.70.2
+        ▼
+Edge OSPF area 0 -> core switches -> corporate / branch subnets over OSPF
 ```
 
-`REMOTE-WORKER01` is node **19** in the lab (Ubuntu, 512 MB). It attaches to the
-ISP-A internet segment alongside the edge router. Management IPs and the public
-/29 are provisional until A1 signs the IP plan.
+`REMOTE-WORKER01` is node **19** in the lab (Ubuntu, 512 MB). Its default route
+goes to an ISP; both ISPs learn `203.0.113.0/29` from `HCMC-EDGE-RTR01` and
+forward `203.0.113.5` to the edge. The ZTNA gateway itself has **one NIC**, on
+the DMZ VLAN 70 — it does not sit on the public subnet directly.
 
 ## How the control works
 
@@ -51,11 +53,11 @@ ISP-A internet segment alongside the edge router. Management IPs and the public
    a security control — the gateway rules are.
 5. **No L2 exposure.** The client is routed into a separate `/24` (10.250.0.0),
    not bridged into a corporate VLAN; no ARP visibility of corporate hosts.
-6. **SNAT on the inside.** Tunnel traffic is masqueraded to `10.10.99.11`
-   leaving ens3, so no return route for `10.250.0.0/24` has to be added to
-   OSPF. Trade-off: destination ACLs see the gateway, not the user — in
-   production you would route the overlay and preserve identity, or use a
-   per-app proxy.
+6. **SNAT on the inside.** Tunnel traffic is masqueraded to the gateway's DMZ
+   address `10.10.70.2` leaving ens3, so no return route for `10.250.0.0/24`
+   has to be added to OSPF. Trade-off: destination ACLs see the gateway, not
+   the user — in production you would route the overlay and preserve identity,
+   or use a per-app proxy.
 
 ## Files
 
@@ -73,8 +75,9 @@ lives in `/etc/wireguard/`, client configs in `/root/ztna-clients/`).
 On **HCMC-ZTNA-GW01**:
 
 ```bash
-# reconcile the two NIC names with `ip -br link` first
-sudo WG_ENDPOINT=203.0.113.5 WAN_IF=ens4 LAN_IF=ens3 ./setup_ztna.sh
+# confirm the inside NIC name/address first with `ip -br addr`
+# default WG_ENDPOINT is 203.0.113.5; LAN_IF defaults to ens3 (the DMZ NIC)
+sudo LAN_IF=ens3 ./setup_ztna.sh
 ```
 
 On **REMOTE-WORKER01**:
@@ -99,13 +102,17 @@ sudo wg-quick down exec
 
 ## Edge router dependency (B2)
 
-- `HCMC-EDGE-RTR01` must not NAT the gateway's public /29 as if it were inside;
-  the /29 is on the ISP-A-facing transit subnet. `REMOTE-WORKER01` reaches
-  `203.0.113.5` directly, not through the edge.
-- Aim to keep the edge's existing "deny RFC1918 inbound" ACL from blocking
-  UDP 51820 to the gateway, and confirm the MGMT zone is allowed to reach the
-  corporate subnets the roles list (this is the same permission the automation
-  host SRV01 has).
+Already present in `Configurations/HQ_Startup_Configs/HCMC-EDGE-RTR01.cfg`
+(commit `7dfecfe`): `interface GigabitEthernet0/4` = `10.10.70.1/28` (DMZ,
+OSPF area 0), `ip nat inside source static 10.10.70.2 203.0.113.5`, and
+`ACL_WAN_IN` permitting `udp any any eq 51820`. What still has to hold:
+
+- the edge must keep advertising `203.0.113.0/29` via eBGP and the upstream ISP
+  must install it, or `REMOTE-WORKER01` has no route to `203.0.113.5`;
+- the edge must not filter traffic from `10.10.70.2` to the corporate subnets
+  (currently nothing on Gi0/4 or the core-facing ACLs blocks it);
+- confirm `REMOTE-WORKER01`'s default route and that the ISP interface it sits
+  on can reach the edge's WAN address.
 
 ## Production gap (write this in §5.3)
 

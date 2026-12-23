@@ -4,25 +4,26 @@
 # Runs on HCMC-ZTNA-GW01 (Ubuntu) as root. Re-runnable: existing keys are kept,
 # wg0.conf is regenerated from roles.conf and the gateway is restarted.
 #
+# The gateway has ONE NIC: ens3 on DMZ VLAN 70 (10.10.70.2/28, gw 10.10.70.1).
+# HCMC-EDGE-RTR01 publishes 203.0.113.5:51820 -> 10.10.70.2:51820 via static NAT.
+#
 # Requires: wireguard-tools, iptables (installed automatically if missing).
 #
 # Usage:
-#   sudo WG_ENDPOINT=203.0.113.5 ./setup_ztna.sh
+#   sudo LAN_IF=ens3 ./setup_ztna.sh
 #
 # Environment overrides:
-#   WAN_IF        internet-facing NIC           (default: ens4)
-#   LAN_IF        internal NIC (VLAN 99)        (default: ens3)
-#   WG_PORT       WireGuard listen port         (default: 51820)
-#   WG_ADDR       gateway tunnel address        (default: 10.250.0.1/24)
-#   WG_NET        tunnel subnet                 (default: 10.250.0.0/24)
-#   WG_ENDPOINT   public IP clients connect to  (default: 203.0.113.5)
+#   LAN_IF        inside NIC (DMZ VLAN 70)       (default: ens3)
+#   WG_PORT       WireGuard listen port          (default: 51820)
+#   WG_ADDR       gateway tunnel address         (default: 10.250.0.1/24)
+#   WG_NET        tunnel subnet                  (default: 10.250.0.0/24)
+#   WG_ENDPOINT   public IP clients dial         (default: 203.0.113.5)
 #   OUT_DIR       where client configs are written (default: /root/ztna-clients)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROLES_FILE="${ROLES_FILE:-$SCRIPT_DIR/roles.conf}"
 
-WAN_IF="${WAN_IF:-ens4}"
 LAN_IF="${LAN_IF:-ens3}"
 WG_IF="${WG_IF:-wg0}"
 WG_PORT="${WG_PORT:-51820}"

@@ -64,18 +64,23 @@ Check: from SRV01 `ssh admin@<ip>`.
 
 ---
 
-## Management addressing (provisional, until A1 signs off)
+## Management addressing (from the Dec 22 configs; verify against live lab)
 
-| Range | Site | Notes |
+| Device / range | Address | Notes |
 |---|---|---|
-| `10.10.99.0/24` | HCMC | gateway `10.10.99.1` (VRRP on CORE-SW01/02) |
-| `10.20.99.0/24` | Hanoi | reached over OSPF from HQ |
-| `10.30.99.0/24` | Da Nang | reached over OSPF from HQ |
-| `10.10.99.10` | HCMC-SRV01 | automation / DHCP / DNS / NTP |
-| `10.10.99.11` | HCMC-ZTNA-GW01 | WireGuard gateway |
+| HCMC-CORE-SW01/02 | `10.10.99.2` / `.3` | Vlan99 SVI; VRRP VIP `10.10.99.1` |
+| HCMC-ACC-SW01/02 | `10.10.99.103` / `.104` | Vlan99 SVI |
+| HCMC-EDGE-RTR01 | `10.10.255.5` **proposed** | no Vlan99 SVI in config — Loopback0 |
+| HCMC-DC-* (4) | `10.10.255.6`–`.9` **proposed** | no mgmt interface in DC configs yet |
+| HCMC-SRV01 | `10.10.99.10` | automation / DHCP / DNS / NTP |
+| HCMC-ZTNA-GW01 | `10.10.70.2` (DMZ 70) | public `203.0.113.5` via static NAT |
+| HANOI-RND-RTR01 | `10.20.99.1` | Gi0/2.99 |
+| HANOI-RND-SW01/02 | `10.20.99.113` / `.114` | Vlan99 SVI |
+| DANANG-LOG-RTR01 | `10.30.99.1` | Gi0/2.99 |
+| DANANG-LOG-SW01 | `10.30.99.116` | Vlan99 SVI |
 
-Device management IPs are in `inventory.yaml`. If A1 changes the management
-plan, change `inventory.yaml` and `hosts.ini` — two files, one commit.
+Both lists live in `inventory.yaml` and `hosts.ini` — if the plan changes,
+change both in one commit.
 
 ---
 
