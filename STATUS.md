@@ -177,3 +177,11 @@ B2's committed configs on `main` are the side to re-export.
 5 failover scenarios with injection commands); Appendix A (devices, L3 links, L2 links, from
 A1's plan); `Report/demo_run_sheet.md` (15-minute segment plan, pre-flight, fallbacks, Q&A).
 Saved under `Report/design/` — A1's xlsx and drawio (originals copied, not moved).
+
+**Tooling added (no lab, no report edits):** `README.md` at repo root; `tools/package.sh`
+(builds `dist/TVI_Project_GroupXX.zip`, secret-gates, warns on empty backups/log);
+`tools/audit_configs.py` (offline audit vs A1's plan — currently 20 FAIL / 26 WARN, which
+is A2/B2's re-export checklist); `Automation/tests/test_pipeline.py` (mocked Netmiko device:
+first run sends only missing lines, second run sends nothing, dry-run, Arista banner, rename,
+dead-node skip). Also fixed a real bug the test exposed: a VLAN name rename was counted as
+"no change" and never applied. TASKS.md T2.2–T2.7 synced to A1's plan.

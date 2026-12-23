@@ -10,7 +10,7 @@ Owner: **C**. Python is the graded deliverable; Ansible is the appendix.
 | `hosts.ini` | Same devices grouped for the Ansible appendix |
 | `auto_provision.py` | Main script: backup, idempotent VLAN/baseline push, verify, log |
 | `deploy_baseline.yml` | Ansible appendix (backup, VLANs, NTP/syslog) |
-| `tests/test_auto_provision.py` | Unit tests for the parsing/idempotency logic |
+| `tests/test_auto_provision.py` + `tests/test_pipeline.py` | 15 tests: parsing/idempotency + mocked-device pipeline (first run applies, second run no-op, dry-run, rename, dead node) |
 | `backups/` | `HOST_TIMESTAMP_backup.cfg` + ipbrief before/after + post config |
 | `logs/automation.log` | Rotating, UTC timestamps |
 

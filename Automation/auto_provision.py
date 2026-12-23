@@ -79,6 +79,8 @@ def setup_logging(verbose: bool = False) -> None:
     )
 
     LOG.setLevel(logging.DEBUG)
+    for handler in list(LOG.handlers):
+        handler.close()
     LOG.handlers.clear()
 
     file_handler = RotatingFileHandler(
@@ -128,9 +130,9 @@ def plan_vlan_commands(
             actions.append(f"create VLAN {vlan_id} ({name})")
         elif existing[vlan_id].lower() != name.lower():
             commands.extend([f"vlan {vlan_id}", f"name {name}"])
-            warnings.append(
-                f"rename VLAN {vlan_id}: {existing[vlan_id]} -> {name}"
-            )
+            action = f"rename VLAN {vlan_id}: {existing[vlan_id]} -> {name}"
+            actions.append(action)
+            warnings.append(action)
     return commands, actions, warnings
 
 

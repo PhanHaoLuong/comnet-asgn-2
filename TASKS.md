@@ -132,29 +132,39 @@ documented trade-off — write that sentence in Ch.4.
 
 ## T2.2 Addressing
 
+> **Synced with A1's plan** (`Report/design/TVI_IP_Plan.xlsx`). Report-ready tables live in
+> `Report/REPORT.md` Ch.3 and Appendix A — this is a summary only.
+
 | Pool | Block | Use |
 |---|---|---|
 | HQ | `10.10.0.0/16` | HCMC campus + DC |
 | Hanoi | `10.20.0.0/16` | R&D campus |
 | Da Nang | `10.30.0.0/16` | Logistics + IoT |
-| Transit | `10.255.0.0/24` | All `/30` point-to-point WAN links |
-| Loopbacks | `10.<site>.255.0/24` | One `/32` per device, last octet = device number |
-| IPv6 | `2001:db8:10::/48` · `:20::` · `:30::` | `/64` per VLAN, `/127` per transit link |
+| Transit | `10.255.0.0/24` | `/30` per point-to-point link or tunnel (19 of 64 used) |
+| Loopbacks | `10.<site>.255.0/24` | `/32` per routing device, last octet = device number |
+| Remote workers | `10.10.200.0/24` | WireGuard clients (`exec` .2, `rnd` .3, `contractor` .4) |
+| Public | `203.0.113.0/29` HQ · `.8/29` Hanoi · `.16/29` Da Nang | PAT `.1/.9/.17`; ZTNA `.2`; IPsec `.3/.10/.18` |
+| IPv6 | `2001:db8:10::/48` · `:20::` · `:30::` · `:255::` | `/64` per VLAN, `/127` per link, `/128` loopbacks |
 
-VLAN subnets (the shapes A1 must complete):
+VLANs and segments as built (Ch.3 Table 3.1):
 
-| VLAN | Name | Subnet | Size | Reason |
-|---|---|---|---|---|
-| 10 | EXEC_FINANCE | `10.10.10.0/23` | 510 | 400 users + headroom, one /23 not a /24 |
-| 20 | RND_ENGINEERING | `10.20.20.0/21` | 2,046 | 1,500 users, DHCP churn |
-| 30 | LOGISTICS_OPS | `10.30.30.0/23` | 510 | 500 staff |
-| 40 | GUEST | `10.10.40.0/23` | 510 | Visitor spikes |
-| 50 | IOT | `10.30.50.0/18` | 16,382 | **Deliberate over-allocation:** 10k today, 2030 growth |
-| 99 | MANAGEMENT | `10.<site>.99.0/24` | 254 | Out-of-band only |
-| 100 | DC_SERVERS | `10.10.100.0/24` | 254 | VXLAN VNI 10100 |
-| 999 | BLACKHOLE | — | — | Unused ports, no SVI |
+| VLAN | Name | Site | Subnet | Size | Why |
+|---|---|---|---|---|---|
+| 10 | EXEC_FINANCE | HQ | `10.10.10.0/23` | 510 | 400 users; /24 only 254 |
+| 60 | HQ_STAFF | HQ | `10.10.16.0/21` | 2,046 | 1,600 staff; /22 only 1,022 |
+| 40 | GUEST | HQ | `10.10.40.0/23` | 510 | variable visitors |
+| 99 | MANAGEMENT | all | `10.<site>.99.0/24` | 254 | static only |
+| 100 | DC_SERVERS | HQ | `10.10.100.0/24` | 254 | anycast gateway, VNI 10100 |
+| — | DMZ_ZTNA | HQ | `10.10.70.0/28` | 14 | routed `Gi0/4` on edge, **not a VLAN** |
+| 20 | RND_ENGINEERING | Hanoi | `10.20.16.0/21` | 2,046 | 1,500 users |
+| 30 | LOGISTICS_OPS | Da Nang | `10.30.28.0/22` | 1,022 | 500 staff |
+| 50 | IOT | Da Nang | `10.30.128.0/18` | 16,382 | 10k endpoints, 2030 growth |
+| 90 | CORE_OSPF_TRANSIT | HQ | `10.255.0.16/30` | 2 | inter-core OSPF over Po10 |
+| 999 | BLACKHOLE | all | — | — | unused ports, shutdown |
 
-Convention: gateways take `.1` (VRRP VIP), core-01 `.2`, core-02 `.3`, DHCP pool `.100–.250`.
+Convention: gateway `.1` (VRRP VIP at HQ; router at branches; anycast at DC), real core
+addresses `.2/.3`, loops on Loopback0 for routing devices and VLAN 99 for L2 switches.
+`[A1]` DHCP pool ranges beyond EXEC_FINANCE and the 2030 IoT forecast are still open.
 
 ## T2.3 Layer 2
 
@@ -162,8 +172,9 @@ Convention: gateways take `.1` (VRRP VIP), core-01 `.2`, core-02 `.3`, DHCP pool
 - **LACP:** each access switch has `Po1` (2 links → CORE-SW01) and `Po2` (2 links → CORE-SW02).
   Cores also bundle their interconnect. All `mode active`, never static.
 - **STP:** **MSTP on both vendors** — PVST+ does not interoperate cleanly with Arista's RSTP.
-  One region, `instance 1` = VLANs 10,30,40,99; `instance 2` = VLAN 50,100.
-  CORE-SW01 root for instance 1, CORE-SW02 root for instance 2 → per-instance load balancing.
+  Region `TVI-MST`, revision 1; `instance 1` = VLAN 10,20,30,40,90,99; `instance 2` = VLAN 50,60,100.
+  CORE-SW01 root for instance 1, CORE-SW02 root for instance 2 (and VRRP master for VLAN 60)
+  → per-instance load balancing.
 - **Edge protection:** PortFast + BPDU Guard on all access ports.
 - **Port-security:** max 1 MAC, sticky, violation `restrict`, on user ports only.
 - **DHCP snooping:** trust only uplinks; rate-limit 10 pps on user ports.
@@ -172,9 +183,11 @@ Convention: gateways take `.1` (VRRP VIP), core-01 `.2`, core-02 `.3`, DHCP pool
 
 ## T2.4 Gateway redundancy and IP services
 
-- VRRP group 10/20/30/40/50/99 on both cores' SVIs: VIP `.1`, CORE-SW01 priority 110 with
-  preemption, CORE-SW02 100. Note the failover asymmetry: preempt means recovery is automatic.
-- **DHCP centralised at HCMC-SRV01** (`dnsmasq`). Branch SVIs carry
+- VRRP groups 10, 40, 60, 99 on both cores' SVIs: VIP `.1`. CORE-SW01 priority 110 for
+  VLAN 10/40/99 (master); CORE-SW02 priority 110 for VLAN 60 (master) and 100 elsewhere.
+  Preempt on both sides, so recovery is automatic.
+- **DHCP centralised at HCMC-SRV01** (ISC dhcpd — known from `/var/lib/dhcp/dhcpd.leases`).
+  Branch SVIs carry
   `ip helper-address 10.10.99.10`; relayed requests arrive with the correct `giaddr`.
 - DNS: SRV01 resolves internal names; forwarders point at ISP-A.
 - NTP: SRV01 is stratum-2 for all devices — needed for accurate log timestamps in evidence.
@@ -195,14 +208,14 @@ Convention: gateways take `.1` (VRRP VIP), core-01 `.2`, core-02 `.3`, DHCP pool
 | Element | Design |
 |---|---|
 | AS numbers | TVI `65000`, ISP-A `65100`, ISP-B `65200` |
-| eBGP | HCMC-EDGE-RTR01 peers with both ISPs; advertises the public `/24` only |
+| eBGP | HCMC-EDGE-RTR01 peers with both ISPs; advertises its public `/29` only; each site advertises its own `/29` |
 | Egress choice | `local-preference 200` via ISP-A, `100` via ISP-B |
-| Overlay | IPsec IKEv2 (AES-256/SHA-256, PSK in a documented placeholder) HQ↔Hanoi, HQ↔DaNang; **iBGP 65000 over the tunnels** with `next-hop-self` |
-| NAT | PAT overload on the edge for all internal RFC1918 → public; static NAT for ZTNA-GW |
-| SD-WAN | `ip sla` ICMP probe to `8.8.8.8` via ISP-A; on failure, PBR route-map shifts next-hop to ISP-B |
-| Edge ACL | Inbound: deny RFC1918/bogons, permit established; outbound: deny guest→internal |
+| Overlay | IPsec IKEv2 (AES-256/SHA-256, PSK in a documented placeholder) HQ↔Hanoi (`Tu1` 10.255.0.128/30), HQ↔DaNang (`Tu2` 10.255.0.132/30), **`Tu3` Hanoi↔DaNang 10.255.0.136/30 per A1 plan** (not yet built — decide); **iBGP 65000 over the tunnels** with `next-hop-self`; OSPF runs over the tunnels too (areas 1 and 2) |
+| NAT | PAT to the site's public address (plan: `.1/.9/.17`); static NAT for the ZTNA gateway; inter-site RFC1918 excluded from NAT |
+| SD-WAN | **As built: dual-ISP eBGP with local-preference** (ISP-A preferred, ISP-B backup; failover when the session drops). IP SLA + PBR is *not* deployed — add only if time allows, or describe honestly as BGP active/standby |
+| Edge ACL | `ACL_WAN_IN` inbound: deny RFC1918/bogons, permit IPsec/GRE/BGP/WireGuard/ICMP/established. Guest→internal needs SVI ACLs on the cores too (the edge ACL only sees traffic that reaches the edge) |
 
-**Order matters:** PBR is evaluated before NAT translation. Put the `route-map` on the
+**If PBR is added:** it is evaluated before NAT translation. Put the `route-map` on the
 LAN-facing interface and document it, or you will spend a day on a "NAT is broken" bug that
 is actually a routing-order bug. This is a good sentence for Ch.4.
 
@@ -216,7 +229,8 @@ is actually a routing-order bug. This is a good sentence for Ch.4.
 - **Flooding: ingress replication, not multicast.** `flood vlan 100 vtep-list <ip> <ip>`.
   This removes the need for PIM and saves roughly a day — say so in Ch.4 as a deliberate
   lab-scale decision.
-- **Border:** LEAF01 connects to CORE-SW01/02 to hand traffic to the campus.
+- **Border:** LEAF01 connects to CORE-SW01/02 to hand traffic to the campus (both links on one
+  leaf — single-homed limitation, stated in Ch.6).
 - Evidence: `show vxlan vtep`, `show vxlan address-table` (a MAC learned remotely),
   `show bgp evpn summary` (sessions Established).
 

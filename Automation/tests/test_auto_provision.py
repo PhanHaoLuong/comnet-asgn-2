@@ -82,8 +82,9 @@ class PlanVlanTests(unittest.TestCase):
         desired = {10: "EXEC_FINANCE"}
         commands, actions, warnings = plan_vlan_commands(existing, desired)
         self.assertEqual(commands, ["vlan 10", "name EXEC_FINANCE"])
-        self.assertEqual(len(actions), 0)
-        self.assertEqual(len(warnings), 1)
+        # a rename is an applied change (it must not fall through as "no changes")
+        self.assertEqual(actions, ["rename VLAN 10: WRONG_NAME -> EXEC_FINANCE"])
+        self.assertEqual(warnings, ["rename VLAN 10: WRONG_NAME -> EXEC_FINANCE"])
 
 
 class BaselineTests(unittest.TestCase):
