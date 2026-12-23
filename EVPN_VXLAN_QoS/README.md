@@ -4,6 +4,8 @@
 **Component directory:** `EVPN_VXLAN_QoS/`  
 **Status:** Candidate configurations and static validation only; **not yet verified in a running vEOS emulator or the shared EVE-NG topology**.
 
+> **Run it:** staged lab runbook with accept gates in [`BRINGUP.md`](BRINGUP.md) · QoS edge block and measurement procedure in [`QOS_PLAN.md`](QOS_PLAN.md) (probe: `tools/qos_probe.py`).
+
 This directory contains the configuration design, topology metadata, validation script, and WAN QoS proposal for the **Data Center EVPN-VXLAN / QoS workstream**. Device startup-config candidates live in the repository's standard `Configurations/` tree; they are **not duplicated** here.
 
 ## 1. Repository locations
