@@ -13,9 +13,8 @@ report chapters, automation inventory, ZTNA docs) is being aligned to it.
 
 ## Still to do on this pack
 
-1. Export the three drawio pages to `Report/figures/fig2_1_logical.png`,
-   `fig2_2_physical.png`, `fig2_3_flows.png` (2× scale). `drawio` CLI is not
-   installed on the C machine; A1 exports from the app.
+1. ~~Export the three drawio pages to `Report/figures/`~~ — **done 2026-12-23** with draw.io desktop 33.0.6 CLI, 2× scale + 10 px border:
+   `fig2_1_logical.png` (3169×2242), `fig2_2_physical.png` (3166×2006), `fig2_3_flows.png` (3166×2086).
 2. Complete the open cells: DHCP ranges for HQ_STAFF/GUEST/RND/LOGISTICS/IOT
    (only EXEC_FINANCE has one), the 2030 IoT forecast row, and the IPv6
    host-address convention.
