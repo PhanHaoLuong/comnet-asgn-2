@@ -1,6 +1,6 @@
 # Handoff to B2 — lead the close-out
 
-> **To:** B2 (`[B2 name]`, the owner of the 32 GB lab host) · **From:** C (PhanHaoLuong)
+> **To:** B2 — project lead and lab custodian (the owner of the 32 GB lab host) · **From:** C (PhanHaoLuong)
 > **Date:** 2026-12-23 · **Repo:** https://github.com/PhanHaoLuong/comnet-asgn-2
 > Read first: [`BRIEF.md`](BRIEF.md) (10 min) → this file. `git pull` before touching anything.
 
@@ -153,7 +153,7 @@ Follow `EVPN_VXLAN_QoS/QOS_PLAN.md`: apply the marking + 10 Mbps shaper + LLQ bl
 
 Copy-paste messages:
 
-- **B1** — "EVPN is the last unproven piece. Please run `EVPN_VXLAN_QoS/BRINGUP.md` gates G1→G4 on the lab, capture E4.10 as listed, then run the QoS A/B per `QOS_PLAN.md` (I'll apply the edge block — send me the exact config you want on Gi0/0..3). Send: E4.10 PNGs, probe outputs, Fig 4.1, and your EVPN/QoS notes for Ch.4. Target: [date]."
+- **B1** — "EVPN is the last unproven piece. Please run `EVPN_VXLAN_QoS/BRINGUP.md` gates G1→G4 on the lab, capture E4.10 as listed, then run the QoS A/B per `QOS_PLAN.md` (I'll apply the edge block — send me the exact config you want on Gi0/0..3). Send: E4.10 PNGs, probe outputs, Fig 4.1, and your EVPN/QoS notes for Ch.4."
 - **A1** — "Your plan is canonical and figures are exported. Please do a 30-minute accuracy read of Ch.2/Ch.3 in `Report/REPORT.md` (they're converted from your xlsx) and reply with any corrections. Also confirm Tu3 is staying in the figures."
 - **A2** — "Please send: (1) a screenshot of a branch client getting its DHCP lease via relay (E4.4), (2) a deliberate port-security violation + recovery on a test port (E5.3), (3) `shutdown`/recovery capture for an HQ core link (E6.3), and (4) commit HCMC-SRV01's `dhcpd.conf` (+ lease file) under `Automation/services/`. Also confirm the access-switch hardening commands (HTTP off, port-security on the four user ports) are applied live."
 - **C** — "Run automation live against the aligned lab (E5.6–5.8), ZTNA with the new static NAT (E5.4), fill `[observed]`/`[MEASURED]` in Ch.5/6, assemble the PDF and package, then rehearse the demo."
@@ -262,4 +262,4 @@ tools/package.sh --group XX
 - [ ] demo rehearsed ×2, ≤ 15 min
 - [ ] `tools/package.sh` builds the zip with no warnings; submitted (+ repo link)
 
-*[CONFIRM with the user before sending: B2's name, target date, which owner is still available, group number → fill the placeholders at the top and §3.]*
+*Group number for the archive is whatever the instructor assigned — pass it to `tools/package.sh --group XX`.*
